@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 — Settings & Addon Repair (Beta)
+
+- English Whisper model choice and persistent microphone settings; new installations default to small.en.
+- Visible cache check, download, loading, ready and failure states; test transcribes without sending chat.
+- Detect running WoW executable or validated saved/common client locations; browse to select other clients.
+- Stage and verify the addon payload before replacement, verify installed copies, and expose addon-only repair.
+- Preserve other settings and WoW SavedVariables during upgrades.
+- Windows installer and live hardware/game smoke tests remain required.
+
+
 ## 0.4.0 — Silent Startup & Diagnostics (Beta)
 
 - Use a per-user Windows Run entry and windowless helper; migrate the known

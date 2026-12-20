@@ -2,6 +2,10 @@
 import logging
 import queue
 import threading
+import os
+import subprocess
+from pathlib import Path
+from fv_install import MODELS, verify_addon, addon_destination
 import tkinter as tk
 from tkinter import ttk
 
@@ -14,15 +18,34 @@ class Desktop:
         self.events = queue.Queue()
         self.root = tk.Tk()
         self.root.title('ForeverVoice Diagnostics')
-        self.root.geometry('620x370')
+        self.root.geometry('700x610')
+        self.root.minsize(620, 570)
         self.root.protocol('WM_DELETE_WINDOW', self.root.withdraw)
         frame = ttk.Frame(self.root, padding=16)
         frame.pack(fill='both', expand=True)
         self.status = tk.StringVar()
         ttk.Label(frame, textvariable=self.status, wraplength=580).pack(anchor='w')
+        ttk.Separator(frame).pack(fill="x", pady=10)
+        ttk.Label(frame, text="Whisper model").pack(anchor="w")
+        self.model_choice = ttk.Combobox(frame, values=MODELS, state="readonly")
+        self.model_choice.set(app.args.model if app.args.model in MODELS else "small.en")
+        self.model_choice.pack(fill="x", pady=(2, 8))
+        ttk.Label(frame, text="Microphone").pack(anchor="w")
+        self.mic_choice = ttk.Combobox(frame, state="readonly")
+        self.mic_choice.pack(fill="x", pady=(2, 4))
+        controls = ttk.Frame(frame)
+        controls.pack(fill="x")
+        ttk.Button(controls, text="Refresh microphones", command=self.refresh_mics).pack(side="left")
+        self.apply_button = ttk.Button(controls, text="Apply & Save", command=self.apply)
+        self.apply_button.pack(side="right")
+        self.refresh_mics()
         self.result = tk.StringVar(value='Test records 3 seconds and displays text here; nothing is sent to WoW.')
-        ttk.Button(frame, text='Test Microphone', command=self.test).pack(anchor='w', pady=12)
+        self.test_button = ttk.Button(frame, text='Test Microphone', command=self.test)
+        self.test_button.pack(anchor='w', pady=8)
         ttk.Label(frame, textvariable=self.result, wraplength=580).pack(anchor='w')
+        self.addon_status = tk.StringVar()
+        ttk.Label(frame, textvariable=self.addon_status, wraplength=650).pack(anchor="w", pady=(8, 2))
+        ttk.Button(frame, text="Install / Repair Addon", command=self.repair).pack(anchor="w")
         self.startup = tk.BooleanVar(value=startup_enabled())
         ttk.Checkbutton(frame, text='Start with Windows', variable=self.startup,
                         command=self.toggle).pack(anchor='w', pady=12)
@@ -47,6 +70,43 @@ class Desktop:
             self.root.withdraw()
         self.root.after(100, self.poll)
         self.refresh()
+
+    def refresh_mics(self):
+        import sounddevice as sd
+        previous = self.app.recorder.device
+        self.devices = [None]
+        values = ["Windows default microphone"]
+        try:
+            for index, device in enumerate(sd.query_devices()):
+                if device.get("max_input_channels", 0) > 0:
+                    self.devices.append(index)
+                    values.append(f"{index}: {device['name']}")
+        except Exception:
+            logging.exception("Could not enumerate microphones")
+        self.mic_choice["values"] = values
+        if previous not in self.devices:
+            self.devices.append(previous)
+            self.mic_choice["values"] = values + [f"{previous}: unavailable (saved)"]
+        self.mic_choice.current(self.devices.index(previous))
+
+    def apply(self):
+        index = self.mic_choice.current()
+        if index < 0:
+            self.result.set("Choose a microphone.")
+            return
+        self.app.worker(self.app.apply_settings, self.model_choice.get(), self.devices[index],
+                        lambda text: self.events.put(("result", text)))
+
+    def repair(self):
+        setup = Path(os.environ.get("LOCALAPPDATA", "")) / "ForeverVoice" / "ForeverVoiceSetup.exe"
+        if not setup.is_file():
+            self.result.set("Setup not found. Run the downloaded v0.4.1 installer.")
+            return
+        try:
+            subprocess.Popen([str(setup), "--repair"], cwd=str(setup.parent))
+            self.result.set("Select the correct client in Setup and repair. Restart the helper if the path changes.")
+        except OSError as exc:
+            self.result.set("Could not open Setup: " + str(exc))
 
     def test(self):
         self.app.worker(self.app.test_microphone,
@@ -79,6 +139,14 @@ class Desktop:
             wow_status = 'Running' if wow else 'Not running'
         except (psutil.Error, OSError):
             wow_status = 'Unable to query processes'
+        try:
+            destination = verify_addon(addon_destination(self.app.settings.wow_dir))
+            self.addon_status.set("Addon verified: " + str(destination))
+        except (OSError, RuntimeError):
+            self.addon_status.set("Addon missing or outdated — use Install / Repair Addon.")
+        busy = self.app.state != "idle" or self.app.model_status.startswith(("Preparing", "Checking", "Downloading", "Loading"))
+        self.apply_button.configure(state="disabled" if busy else "normal")
+        self.test_button.configure(state="disabled" if busy or self.app.model is None else "normal")
         watcher = self.app.watcher
         controller = ('Connected (XInput slot 0)' if watcher.connected else
                       'Disconnected (XInput slot 0)' if watcher.xinput else 'XInput unavailable')

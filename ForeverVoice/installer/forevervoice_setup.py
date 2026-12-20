@@ -12,10 +12,11 @@ from tkinter import filedialog, messagebox, ttk
 import winreg
 
 import sounddevice as sd
-from fv_runtime import set_startup
+from fv_runtime import set_startup, startup_enabled
+from fv_install import VERSION, DEFAULT_MODEL, MODELS, detect_wow, resolve_wow, running_wow_paths, install_addon, verify_addon, addon_destination, update_settings
 
 APP_NAME = "ForeverVoice"
-APP_VERSION = "0.4.0"
+APP_VERSION = VERSION
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ForeverVoice"
 
 WOW_CANDIDATES = [
@@ -34,16 +35,18 @@ def payload_root() -> Path:
 
 
 def find_wow() -> Path | None:
-    saved = load_config().get("wow_dir")
-    if saved:
-        candidate = Path(saved)
-        if candidate.exists():
-            return candidate
-
-    for candidate in WOW_CANDIDATES:
-        if candidate.exists():
-            return candidate
-    return None
+    candidates = list(WOW_CANDIDATES)
+    for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+        drive = Path(letter + ":\\")
+        if drive.exists():
+            for prefix in ("World of Warcraft", "Games/World of Warcraft", "Program Files (x86)/World of Warcraft", "Program Files/World of Warcraft", "WoW Forever"):
+                for client in ("_classic_beta_", "_forever_"):
+                    candidates.append(drive / prefix / client)
+    try:
+        running = running_wow_paths()
+    except Exception:
+        running = []
+    return detect_wow(load_config().get("wow_dir"), candidates, running)
 
 
 class XINPUT_GAMEPAD(ctypes.Structure):
@@ -80,9 +83,12 @@ def controller_detected() -> bool:
 
 def input_devices():
     out = []
-    for index, dev in enumerate(sd.query_devices()):
-        if int(dev.get("max_input_channels", 0)) > 0:
-            out.append((index, str(dev["name"])))
+    try:
+        for index, dev in enumerate(sd.query_devices()):
+            if int(dev.get("max_input_channels", 0)) > 0:
+                out.append((index, str(dev["name"])))
+    except Exception:
+        pass
     return out
 
 
@@ -119,9 +125,7 @@ def load_config() -> dict:
 
 
 def save_config(data: dict) -> None:
-    cfg_dir = config_dir()
-    cfg_dir.mkdir(parents=True, exist_ok=True)
-    config_path().write_text(json.dumps(data, indent=2), encoding="utf-8")
+    update_settings(config_path(), **data)
 
 
 def is_installed() -> bool:
@@ -225,17 +229,19 @@ def uninstall_forevervoice(parent: tk.Misc | None = None, quiet: bool = False) -
 
 
 class SetupApp:
-    def __init__(self):
+    def __init__(self, repair=False):
+        self.repair_mode = repair
         self.root = tk.Tk()
         self.root.title("ForeverVoice Setup")
-        self.root.geometry("620x520")
-        self.root.minsize(620, 520)
+        self.root.geometry("720x650")
+        self.root.minsize(680, 620)
         self.root.resizable(False, True)
 
         self.wow_path = tk.StringVar(value=str(find_wow() or ""))
-        self.autostart = tk.BooleanVar(value=True)
+        self.autostart = tk.BooleanVar(value=startup_enabled() if is_installed() else True)
         self.launch_now = tk.BooleanVar(value=True)
-        self.devices = input_devices()
+        self.devices = [(None, "Windows default microphone")] + input_devices()
+        self.model = tk.StringVar(value=load_config().get("model") or DEFAULT_MODEL)
 
         self._build_ui()
 
@@ -251,13 +257,14 @@ class SetupApp:
         ).pack(anchor="w", pady=(0, 20))
 
         wow = find_wow()
-        wow_text = "✓ WoW Forever found" if wow else "⚠ WoW Forever not found automatically"
+        wow_text = "Detected client — confirm this is WoW Forever" if wow else "Select the WoW Forever client; launch the game to auto-detect it."
         ttk.Label(frame, text=wow_text, font=("Segoe UI", 11, "bold")).pack(anchor="w")
 
         path_row = ttk.Frame(frame)
         path_row.pack(fill="x", pady=(6, 16))
         ttk.Entry(path_row, textvariable=self.wow_path, width=64).pack(side="left", fill="x", expand=True)
         ttk.Button(path_row, text="Browse…", command=self.browse_wow).pack(side="left", padx=(8, 0))
+        ttk.Button(frame, text="Detect again", command=self.redetect).pack(anchor="w")
 
         controller_text = "✓ Xbox/XInput controller detected" if controller_detected() else "⚠ No XInput controller detected yet"
         ttk.Label(frame, text=controller_text, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 18))
@@ -274,8 +281,13 @@ class SetupApp:
                 if device_index == saved_input:
                     selected = i
                     break
-        if values:
-            self.mic_combo.current(selected)
+        if saved_input is not None and saved_input not in [idx for idx, _ in self.devices]:
+            self.devices.append((saved_input, "Unavailable — saved microphone"))
+            self.mic_combo["values"] = [f"{idx}: {name}" for idx, name in self.devices]
+            selected = len(self.devices) - 1
+        self.mic_combo.current(selected)
+        ttk.Label(frame, text="Whisper model").pack(anchor="w")
+        ttk.Combobox(frame, textvariable=self.model, values=MODELS, state="readonly").pack(fill="x", pady=(4, 12))
 
         ttk.Checkbutton(frame, text="Start ForeverVoice automatically with Windows", variable=self.autostart).pack(anchor="w")
         ttk.Checkbutton(frame, text="Start ForeverVoice Helper after setup", variable=self.launch_now).pack(anchor="w", pady=(4, 0))
@@ -301,32 +313,62 @@ class SetupApp:
         buttons = ttk.Frame(frame)
         buttons.pack(side="bottom", fill="x", pady=(20, 0))
 
-        if is_installed():
+        if is_installed() and not self.repair_mode:
             ttk.Button(
                 buttons,
                 text="Uninstall ForeverVoice",
                 command=self.start_uninstall,
             ).pack(side="left", ipadx=10, ipady=5)
 
+        ttk.Button(buttons, text="Repair addon only", command=self.repair_addon).pack(side="right", padx=8)
         self.install_button = ttk.Button(buttons, text="Install / Update & Finish", command=self.install)
         self.install_button.pack(side="right", ipadx=16, ipady=5)
+
+    def redetect(self):
+        found = find_wow()
+        if found:
+            self.wow_path.set(str(found))
+        else:
+            messagebox.showwarning("ForeverVoice", "No unique client found. Browse to the actual client folder.")
+
+    def repair_addon(self):
+        wow = self.validate_wow()
+        if not wow:
+            return
+        try:
+            dest = install_addon(payload_root() / "addon" / "ForeverVoice", wow)
+            save_config({"wow_dir": str(wow)})
+            self.set_status("Verified addon: " + str(dest))
+            messagebox.showinfo("ForeverVoice", f"Addon repaired and verified at:\n{dest}\n\nRestart the helper if the client path changed, then /reload in WoW.")
+        except Exception as exc:
+            messagebox.showerror("Addon repair failed", str(exc))
 
     def browse_wow(self):
         folder = filedialog.askdirectory(title="Select your WoW Forever _classic_beta_ folder")
         if folder:
-            self.wow_path.set(folder)
+            normalized = resolve_wow(folder)
+            self.wow_path.set(str(normalized or folder))
 
     def set_status(self, text: str):
         self.status.configure(text=text)
         self.root.update_idletasks()
 
-    def validate(self) -> tuple[Path, int] | None:
-        wow = Path(self.wow_path.get().strip())
-        if not wow.exists() or not (wow / "Interface").exists():
-            messagebox.showerror("ForeverVoice", "Choose the WoW Forever _classic_beta_ folder.")
+    def validate_wow(self):
+        wow = resolve_wow(self.wow_path.get())
+        if not wow:
+            messagebox.showerror("ForeverVoice", "Select the actual WoW Forever client folder containing its WoW executable. If you selected the parent with multiple clients, browse to the correct subfolder.")
             return None
-        if self.mic_combo.current() < 0 or not self.devices:
-            messagebox.showerror("ForeverVoice", "Choose a microphone.")
+        self.wow_path.set(str(wow))
+        if not messagebox.askyesno("Confirm WoW Forever client", f"Install the addon in this client?\n\n{wow}\n\nConfirm that this is the version of WoW Forever you play."):
+            return None
+        return wow
+
+    def validate(self):
+        wow = self.validate_wow()
+        if not wow:
+            return None
+        if self.mic_combo.current() < 0:
+            messagebox.showerror("ForeverVoice", "Choose a microphone or Windows default.")
             return None
         return wow, self.devices[self.mic_combo.current()][0]
 
@@ -361,11 +403,7 @@ class SetupApp:
                 raise RuntimeError("The setup payload is incomplete. Re-download ForeverVoice Setup.")
 
             self.set_status("Installing WoW addon…")
-            addon_dest = wow / "Interface" / "AddOns" / "ForeverVoice"
-            if addon_dest.exists():
-                shutil.rmtree(addon_dest)
-            addon_dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(addon_source, addon_dest)
+            addon_dest = install_addon(addon_source, wow)
 
             self.set_status("Installing ForeverVoice Helper…")
             target_dir = app_dir()
@@ -389,6 +427,7 @@ class SetupApp:
                 {
                     "input_device": mic_index,
                     "wow_dir": str(wow),
+                    "model": self.model.get() or DEFAULT_MODEL,
                 }
             )
 
@@ -404,10 +443,13 @@ class SetupApp:
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
 
+            verify_addon(addon_dest, addon_source)
+            if not helper_dest.is_file() or helper_dest.stat().st_size != helper_source.stat().st_size:
+                raise RuntimeError("Helper verification failed.")
             self.set_status("Installed successfully.")
             messagebox.showinfo(
                 "ForeverVoice",
-                "ForeverVoice is installed.\n\n"
+                f"ForeverVoice helper and addon verified.\nAddon location: {addon_dest}\n\n"
                 "You can remove it later from Windows Settings → Apps → Installed apps, "
                 "or by reopening ForeverVoice Setup.\n\n"
                 "Start WoW Forever, type /reload, then type /fv setup "
@@ -439,7 +481,10 @@ def main():
                 pass
         return
 
-    SetupApp().run()
+    app = SetupApp(repair="--repair" in args)
+    if app.repair_mode:
+        app.install_button.configure(state="disabled")
+    app.run()
 
 
 if __name__ == "__main__":
