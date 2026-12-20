@@ -82,9 +82,8 @@ class InstanceLock:
     def acquire(self):
         self.file = open(self.path, 'a+b')
         self.file.seek(0)
-        if not self.file.read(1):
-            self.file.write(b'0'); self.file.flush()
-        self.file.seek(0)
+        # Windows byte-range locks are mandatory: a duplicate must not read
+        # the byte another process has locked. Lock byte zero even in an empty file.
         try:
             if os.name == 'nt':
                 import msvcrt
