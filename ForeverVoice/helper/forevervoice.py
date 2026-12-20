@@ -15,6 +15,7 @@ import sounddevice as sd
 from faster_whisper import WhisperModel
 from pynput.keyboard import Controller, Key
 from fv_install import DEFAULT_MODEL, MODELS, selected_model, update_settings, read_settings
+from fv_hotbar import HotbarWatcher
 
 SYSTEM = platform.system()
 SAMPLE_RATE = 16000
@@ -275,6 +276,8 @@ class App:
         self.active_prefix = None
 
         local = load_local_config()
+        self.hotbar_enabled = local.get("hotbar_enabled") is True
+        self.hotbar_status = "Waiting for WoW marker" if self.hotbar_enabled else "Off (direct controller mode)"
         device = args.input_device
         if device is None and isinstance(local.get("input_device"), int):
             device = local["input_device"]
@@ -344,8 +347,23 @@ class App:
             with self.lock:
                 self.state = "idle"
 
+    def set_hotbar(self, enabled):
+        with self.lock:
+            if self.stopping.is_set() or self.state != "idle":
+                raise RuntimeError("Finish recording or testing before switching input modes.")
+            save_local_config({"hotbar_enabled": bool(enabled)})
+            self.hotbar_enabled = bool(enabled)
+
+    def on_hotbar_press(self):
+        if not self.hotbar_enabled or self.stopping.is_set() or not wow_frontmost():
+            return
+        if self.state == "idle":
+            self.start_recording()
+        elif self.state == "recording":
+            self.send_recording()
+
     def bridge_signal(self, state, channel=None):
-        if self.stopping.is_set():
+        if self.stopping.is_set() or (self.hotbar_enabled and not wow_frontmost()):
             return
         # Ctrl+Alt+Shift + ordinary keys are consumed by the addon.
         signals = {
@@ -426,7 +444,7 @@ class App:
             return
         c = self.settings.controller
         if self.state == "idle":
-            if button == c["toggle"] and not modifier_held:
+            if not self.hotbar_enabled and button == c["toggle"] and not modifier_held:
                 self.start_recording()
             return
         if self.state != "recording":
@@ -442,7 +460,7 @@ class App:
             if choice and choice != "off":
                 self.select_channel(choice)
             return
-        if button == c["toggle"]:
+        if not self.hotbar_enabled and button == c["toggle"]:
             self.send_recording()
 
     def finish(self, audio):
@@ -485,6 +503,8 @@ class App:
         self.type_text(text)
         time.sleep(0.04)
         self.keyboard.press(Key.enter); self.keyboard.release(Key.enter)
+        if self.hotbar_enabled:
+            return  # Do not send the legacy PAD2 action after hotbar chat.
         time.sleep(0.15)
         self.type_text("/click InputFunctionBindingButton_PAD2 LeftButton 1")
         time.sleep(0.03)
@@ -521,6 +541,8 @@ class App:
         self.watcher = XInputWatcher(self)
         self.worker(self.load_model)
         self.worker(self.watcher.run)
+        self.hotbar_watcher = HotbarWatcher(self)
+        self.worker(self.hotbar_watcher.run)
         Desktop(self, instance).run()
 
 

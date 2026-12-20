@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from fv_install import MODELS, verify_addon, addon_destination
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 from fv_runtime import set_startup, startup_enabled
 
@@ -18,8 +18,8 @@ class Desktop:
         self.events = queue.Queue()
         self.root = tk.Tk()
         self.root.title('ForeverVoice Diagnostics')
-        self.root.geometry('700x610')
-        self.root.minsize(620, 570)
+        self.root.geometry('720x710')
+        self.root.minsize(680, 660)
         self.root.protocol('WM_DELETE_WINDOW', self.root.withdraw)
         frame = ttk.Frame(self.root, padding=16)
         frame.pack(fill='both', expand=True)
@@ -46,6 +46,13 @@ class Desktop:
         self.addon_status = tk.StringVar()
         ttk.Label(frame, textvariable=self.addon_status, wraplength=650).pack(anchor="w", pady=(8, 2))
         ttk.Button(frame, text="Install / Repair Addon", command=self.repair).pack(anchor="w")
+        self.hotbar = tk.BooleanVar(value=app.hotbar_enabled)
+        ttk.Checkbutton(frame, text="Hotbar mode (disables direct controller Start/Send)",
+                        variable=self.hotbar, command=self.toggle_hotbar).pack(anchor="w", pady=(10, 2))
+        self.hotbar_status = tk.StringVar(value=app.hotbar_status)
+        ttk.Label(frame, textvariable=self.hotbar_status, wraplength=650).pack(anchor="w")
+        ttk.Label(frame, text="In WoW: /fv hotbar creates the draggable FV StartSend macro.",
+                  wraplength=650).pack(anchor="w")
         self.startup = tk.BooleanVar(value=startup_enabled())
         ttk.Checkbutton(frame, text='Start with Windows', variable=self.startup,
                         command=self.toggle).pack(anchor='w', pady=12)
@@ -100,7 +107,7 @@ class Desktop:
     def repair(self):
         setup = Path(os.environ.get("LOCALAPPDATA", "")) / "ForeverVoice" / "ForeverVoiceSetup.exe"
         if not setup.is_file():
-            self.result.set("Setup not found. Run the downloaded v0.4.1 installer.")
+            self.result.set("Setup not found. Run the downloaded v0.4.2 installer.")
             return
         try:
             subprocess.Popen([str(setup), "--repair"], cwd=str(setup.parent))
@@ -111,6 +118,22 @@ class Desktop:
     def test(self):
         self.app.worker(self.app.test_microphone,
                         lambda text: self.events.put(('result', text)))
+
+    def toggle_hotbar(self):
+        enabled = self.hotbar.get()
+        if enabled and not messagebox.askyesno("Enable hotbar mode",
+                "ForeverVoice will read a small visible color marker at the top-left of the foreground WoW window. "
+                "Images are processed locally in memory, never saved or uploaded. Direct controller Start/Send is disabled; "
+                "channel shortcuts still work while recording. Use windowed or borderless SDR mode. Enable?",
+                parent=self.root):
+            self.hotbar.set(self.app.hotbar_enabled)
+            return
+        try:
+            self.app.set_hotbar(enabled)
+            self.result.set("Hotbar mode enabled. In WoW, type /fv hotbar." if enabled else "Direct controller mode restored.")
+        except Exception as exc:
+            self.result.set(str(exc))
+        self.hotbar.set(self.app.hotbar_enabled)
 
     def toggle(self):
         try:
@@ -147,6 +170,7 @@ class Desktop:
         busy = self.app.state != "idle" or self.app.model_status.startswith(("Preparing", "Checking", "Downloading", "Loading"))
         self.apply_button.configure(state="disabled" if busy else "normal")
         self.test_button.configure(state="disabled" if busy or self.app.model is None else "normal")
+        self.hotbar_status.set("Hotbar: " + self.app.hotbar_status)
         watcher = self.app.watcher
         controller = ('Connected (XInput slot 0)' if watcher.connected else
                       'Disconnected (XInput slot 0)' if watcher.xinput else 'XInput unavailable')
