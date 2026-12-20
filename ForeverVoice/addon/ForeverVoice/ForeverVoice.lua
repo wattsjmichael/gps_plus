@@ -155,6 +155,109 @@ local function applyVisualState()
   end
 end
 
+-- Explicit action-bar macro -> helper visual signal. No external API calls.
+-- Visible, small, non-interactive marker; enabled only by /fv hotbar.
+local HOTBAR_MACRO = "FV StartSend"
+local HOTBAR_BODY = "/fv voice"
+local hotbarSequence = 0
+local hotbarSession = math.random(0, 255)
+local function chatNotice(message)
+  print("|cff69ccf0ForeverVoice|r: " .. message)
+end
+local hotbarMarker = CreateFrame("Frame", "ForeverVoiceHotbarMarker", UIParent)
+hotbarMarker:SetSize(110, 12)
+hotbarMarker:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 6, -6)
+hotbarMarker:SetFrameStrata("TOOLTIP")
+hotbarMarker:EnableMouse(false)
+local markerBackground = hotbarMarker:CreateTexture(nil, "BACKGROUND")
+markerBackground:SetAllPoints()
+markerBackground:SetColorTexture(0, 0, 0, 1)
+local markerColors = {
+  R = {1,0,0}, G = {0,1,0}, B = {0,0,1},
+  ["0"] = {1,1,0}, ["1"] = {1,0,1}, W = {1,1,1}, C = {0,1,1},
+}
+local cells = {}
+for i = 1, 21 do
+  local cell = hotbarMarker:CreateTexture(nil, "ARTWORK")
+  cell:SetSize(5, 8)
+  cell:SetPoint("TOPLEFT", hotbarMarker, "TOPLEFT", 2 + (i-1)*5, -2)
+  cells[i] = cell
+end
+local function updateHotbarMarker()
+  local pattern = {"R", "G", "B"}
+  for bit = 7, 0, -1 do
+    table.insert(pattern, tostring(math.floor(hotbarSession / (2^bit)) % 2))
+    table.insert(pattern, "W")
+  end
+  table.insert(pattern, tostring(hotbarSequence))
+  table.insert(pattern, "C")
+  for i, symbol in ipairs(pattern) do
+    local color = markerColors[symbol]
+    cells[i]:SetColorTexture(color[1], color[2], color[3], 1)
+  end
+  hotbarMarker:SetShown(ForeverVoiceDB.hotbarEnabled == true)
+end
+
+local function pickupHotbarMacro()
+  if InCombatLockdown and InCombatLockdown() then
+    chatNotice("Leave combat to create or drag the voice macro.")
+    return
+  end
+  if GetCursorInfo and GetCursorInfo() then
+    chatNotice("Clear the cursor first, then drag the voice macro.")
+    return
+  end
+  if not (GetMacroIndexByName and GetMacroInfo and CreateMacro and PickupMacro) then
+    chatNotice("Create a macro manually with /fv voice, then drag it to your action bar.")
+    ForeverVoiceDB.hotbarEnabled = true
+    updateHotbarMarker()
+    return
+  end
+  local index = GetMacroIndexByName(HOTBAR_MACRO)
+  if index and index > 0 then
+    local _, _, body = GetMacroInfo(index)
+    if body ~= HOTBAR_BODY then
+      chatNotice("A different macro uses FV StartSend. Create a new macro manually with /fv voice.")
+      ForeverVoiceDB.hotbarEnabled = true
+      updateHotbarMarker()
+      return
+    end
+  else
+    local textureID = icon.mic.GetTextureFileID and icon.mic:GetTextureFileID()
+    local ok, result = pcall(CreateMacro, HOTBAR_MACRO, tonumber(textureID) or 134400, HOTBAR_BODY, false)
+    if not ok or not result or result == 0 then
+      chatNotice("Could not create a macro. Free a macro slot or create one manually with /fv voice.")
+      ForeverVoiceDB.hotbarEnabled = true
+      updateHotbarMarker()
+      return
+    end
+    index = result
+  end
+  ForeverVoiceDB.hotbarEnabled = true
+  updateHotbarMarker()
+  local ok = pcall(PickupMacro, index)
+  if ok then
+    chatNotice("Drop FV StartSend on any action bar slot. Enable Hotbar mode in the Windows helper.")
+  else
+    chatNotice("Open /macro and drag FV StartSend to a slot.")
+  end
+end
+
+local function hotbarPress()
+  if not ForeverVoiceDB.hotbarEnabled then
+    chatNotice("Enable the marker with /fv hotbar and enable Hotbar mode in the helper.")
+    return
+  end
+  if hotbarSequence == 1 then return end
+  hotbarSequence = 1
+  updateHotbarMarker()
+  C_Timer.After(0.40, function()
+    hotbarSequence = 0
+    updateHotbarMarker()
+  end)
+end
+updateHotbarMarker()
+
 -- Recording-only D-pad suppression -------------------------------------------
 local overrideOwner = CreateFrame("Frame", "ForeverVoiceOverrideOwner", UIParent)
 CreateFrame("Button", "ForeverVoiceSwallowUp", UIParent, "SecureActionButtonTemplate")
@@ -288,7 +391,7 @@ end
 
 -- Setup / onboarding ----------------------------------------------------------
 local setup = CreateFrame("Frame", "ForeverVoiceSetupFrame", UIParent, "BackdropTemplate")
-setup:SetSize(560, 430)
+setup:SetSize(560, 490)
 setup:SetPoint("CENTER")
 setup:SetFrameStrata("DIALOG")
 setup:SetMovable(true)
@@ -311,7 +414,7 @@ setup.title:SetText("ForeverVoice Setup")
 setup.help = setup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 setup.help:SetPoint("TOP", setup.title, "BOTTOM", 0, -7)
 setup.help:SetWidth(500)
-setup.help:SetText("Pick Start/Send, your channel modifier, then choose what each direction means. Changes are written for the helper when you Save + Reload.")
+setup.help:SetText("Choose direct Start/Send or drag the hotbar macro below. Channel choices are saved for the helper with Save + Reload.")
 
 local function label(text, x, y, template)
   local fs = setup:CreateFontString(nil, "OVERLAY", template or "GameFontNormal")
@@ -373,6 +476,14 @@ for _, def in ipairs(slotDefs) do
   slotButtons[def.key] = b
 end
 
+local hotbarButton = CreateFrame("Button", nil, setup, "UIPanelButtonTemplate")
+hotbarButton:SetSize(270, 28)
+hotbarButton:SetPoint("TOPLEFT", 42, -400)
+hotbarButton:SetText("Drag / pick up voice hotbar macro")
+hotbarButton:RegisterForDrag("LeftButton")
+hotbarButton:SetScript("OnDragStart", pickupHotbarMacro)
+hotbarButton:SetScript("OnClick", pickupHotbarMacro)
+
 local save = CreateFrame("Button", nil, setup, "UIPanelButtonTemplate")
 save:SetSize(130, 26)
 save:SetPoint("BOTTOMRIGHT", -28, 20)
@@ -415,6 +526,14 @@ SlashCmdList.FOREVERVOICE = function(msg)
   if msg == "setup" or msg == "controller" then
     refreshSetup()
     setup:Show()
+  elseif msg == "hotbar" then
+    pickupHotbarMacro()
+  elseif msg == "voice" then
+    hotbarPress()
+  elseif msg == "hotbaroff" then
+    ForeverVoiceDB.hotbarEnabled = false
+    updateHotbarMarker()
+    chatNotice("Hotbar marker hidden. Disable Hotbar mode in the helper to restore direct control.")
   elseif msg == "show" or msg == "move" then
     preview = true
     state = "idle"
@@ -439,6 +558,8 @@ SlashCmdList.FOREVERVOICE = function(msg)
     print("|cff69ccf0ForeverVoice|r")
     print("/fv setup - controller + channel onboarding")
     print("/fv slots - show current channel slots")
+    print("/fv hotbar - create and pick up Start/Send macro")
+    print("/fv hotbaroff - hide the opt-in signal marker")
     print("/fv move - move status icon")
   end
 end

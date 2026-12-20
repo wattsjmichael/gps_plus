@@ -152,6 +152,49 @@ class LifecycleTests(unittest.TestCase):
         app.on_controller_press('PADDUP', False)
         app.send_recording.assert_called_once()
 
+    def test_hotbar_mode_does_not_intercept_dpad_start_or_send(self):
+        app = self.make_app(); app.hotbar_enabled = True
+        app.start_recording = Mock(); app.send_recording = Mock(); app.bridge_signal = Mock()
+        app.on_controller_press("PADDUP", False)
+        app.start_recording.assert_not_called()
+        app.state = "recording"
+        app.on_controller_press("PADDUP", False)
+        app.send_recording.assert_not_called()
+        app.on_controller_press("PADDRIGHT", True)
+        self.assertEqual((app.channel, app.prefix), ("trade", "/2 "))
+
+    def test_hotbar_explicit_press_and_foreground_guard(self):
+        app = self.make_app(); app.hotbar_enabled = True
+        app.start_recording = Mock(); app.send_recording = Mock()
+        with patch.object(fv, "wow_frontmost", return_value=False):
+            app.on_hotbar_press()
+        app.start_recording.assert_not_called()
+        with patch.object(fv, "wow_frontmost", return_value=True):
+            app.on_hotbar_press()
+            app.start_recording.assert_called_once()
+            app.state = "recording"
+            app.on_hotbar_press()
+            app.send_recording.assert_called_once()
+            app.state = "transcribing"
+            app.on_hotbar_press()
+            app.send_recording.assert_called_once()
+
+    def test_hotbar_preference_is_persisted_and_busy_guarded(self):
+        app = self.make_app()
+        with patch.object(fv, "save_local_config") as save:
+            app.set_hotbar(True)
+            save.assert_called_once_with({"hotbar_enabled": True})
+            app.state = "recording"
+            with self.assertRaises(RuntimeError):
+                app.set_hotbar(False)
+        self.assertTrue(app.hotbar_enabled)
+
+    def test_hotbar_delivery_only_types_chat(self):
+        app = self.make_app(); app.hotbar_enabled = True; app.type_text = Mock()
+        with patch.object(fv.time, "sleep"):
+            app.deliver("/g hello")
+        app.type_text.assert_called_once_with("/g hello")
+
     def test_shutdown_prevents_transcript_delivery(self):
         app = self.make_app(); app.stopping.set(); app.model = Mock()
         app.model.transcribe.return_value = ([types.SimpleNamespace(text='hello')], None)

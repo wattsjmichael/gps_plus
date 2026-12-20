@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 — Hotbar voice action (Beta)
+
+- Create or drag the FV StartSend action-bar macro from /fv setup or /fv hotbar.
+- Opt-in Hotbar mode in the helper reads a visible marker in foreground WoW. It does not save or upload images.
+- Direct controller Start/Send is disabled in hotbar mode; modifier channel selection remains available while recording.
+- Ignore repeated frames and baseline after focus or UI-session changes; send only on explicit macro press.
+- Retain the old direct controller mode as a fallback. Use windowed/borderless SDR; Windows capture and in-game macro usability require smoke tests.
+
+
 ## 0.4.1 — Settings & Addon Repair (Beta)
 
 - English Whisper model choice and persistent microphone settings; new installations default to small.en.
