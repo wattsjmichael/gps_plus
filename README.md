@@ -13,7 +13,7 @@ https://github.com/wattsjmichael/gps_plus/releases
 
 Download:
 
-`ForeverVoiceSetup-v0.3.1.exe`
+`ForeverVoiceSetup-v0.4.0.exe`
 
 Run it once. The setup app:
 
@@ -62,6 +62,10 @@ ForeverVoice temporarily suppresses the D-pad gameplay bindings while recording,
 Speech-to-text runs locally on your PC using Whisper.
 
 ForeverVoice does not send your microphone audio to a hosted transcription service.
+
+## v0.4.0 desktop helper
+
+The helper starts silently, provides a system tray icon and standalone diagnostics, and prevents duplicate instances. Open its window to check microphone, Whisper, controller, and WoW status. **Test Microphone** transcribes a three-second recording locally without sending game input. Use the tray to open diagnostics, toggle Windows startup, or exit.
 
 ## In-game commands
 
@@ -122,4 +126,4 @@ Known-good controller snapshot:
 
 ## Status
 
-ForeverVoice v0.3.1 is currently in beta testing.
+ForeverVoice v0.4.0 is a beta. Windows packaging is automated; physical microphone, controller, sign-in startup, and in-game smoke testing remain necessary.
