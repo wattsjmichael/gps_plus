@@ -6,7 +6,7 @@ Controller-first local speech-to-text chat for WoW Forever.
 
 Public users should download and run:
 
-`ForeverVoiceSetup-v0.3.1.exe`
+`ForeverVoiceSetup-v0.4.0.exe`
 
 The Setup app:
 
@@ -45,8 +45,8 @@ Prepare the versioned release artifact and SHA256:
 
 Output:
 
-- `release/ForeverVoiceSetup-v0.3.1.exe`
-- `release/ForeverVoiceSetup-v0.3.1-SHA256.txt`
+- `release/ForeverVoiceSetup-v0.4.0.exe`
+- `release/ForeverVoiceSetup-v0.4.0-SHA256.txt`
 
 The legacy `install.ps1` and `run-helper.ps1` scripts remain available for development only.
 
@@ -69,7 +69,7 @@ You can also reopen `ForeverVoiceSetup.exe` and click **Uninstall ForeverVoice**
 
 Uninstall removes the helper, saved microphone settings, Windows Startup entry, and the WoW addon folder.
 
-## v0.4.0 development (unreleased)
+## v0.4.0 desktop helper (beta)
 
 Open the helper to view standalone diagnostics, even with WoW closed. Closing the
 window keeps the helper in the tray. Use tray **Open**, **Start with Windows**, or
