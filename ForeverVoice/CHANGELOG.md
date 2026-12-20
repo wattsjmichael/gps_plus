@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — Silent Startup & Diagnostics (unreleased)
+## 0.4.0 — Silent Startup & Diagnostics (Beta)
 
 - Use a per-user Windows Run entry and windowless helper; migrate the known
   ForeverVoice Startup `.cmd` and `.lnk` entries without touching other entries.
@@ -10,9 +10,9 @@
 - Add a three-second microphone transcription test that never sends game input.
 - Keep rotating application error logs and native output in the configuration folder.
 - Preserve controller bindings, addon/HUD bridge, and chat transcription behavior.
-- Validation: 11 automated tests, Python compilation, and diff checks passed on Linux.
-  Windows packaging, physical devices, sign-in startup, and in-game integration still
-  require manual verification. No release created.
+- Validation: 12 automated tests, Python compilation, and diff checks passed on Linux.
+  Windows packaging is automated; physical devices, sign-in startup, and in-game integration still
+  require manual verification.
 
 ## 0.3.1 — Beta
 
