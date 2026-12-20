@@ -13,7 +13,9 @@ import fv_install
 class InstallTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        # Windows CI may use an 8.3 alias (RUNNER~1) for its temp directory.
+        # Production resolves paths, so fixtures must use the same canonical form.
+        self.root = Path(self.temp.name).resolve()
         self.client = self.root / "Game path with spaces" / "_classic_beta_"
         self.client.mkdir(parents=True)
         (self.client / "WowClassicB.exe").touch()
