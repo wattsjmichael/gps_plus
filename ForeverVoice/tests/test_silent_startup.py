@@ -39,6 +39,21 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(recovered.acquire())
             recovered.close()
 
+    def test_windows_duplicate_does_not_read_locked_byte(self):
+        with tempfile.TemporaryDirectory() as d:
+            instance = runtime.InstanceLock(Path(d))
+            handle = Mock()
+            handle.read.side_effect = PermissionError('locked byte')
+            msvcrt = Mock(LK_NBLCK=1)
+            msvcrt.locking.side_effect = OSError('already locked')
+            with patch('builtins.open', return_value=handle), \
+                 patch.dict(sys.modules, msvcrt=msvcrt), \
+                 patch.object(runtime, 'os', types.SimpleNamespace(name='nt')):
+                self.assertFalse(instance.acquire())
+            handle.read.assert_not_called()
+            handle.close.assert_called_once()
+            self.assertTrue(instance.request.exists())
+
     def make_app(self):
         with patch.object(fv, 'load_local_config', return_value={}):
             return fv.App(types.SimpleNamespace(input_device=None, model='base', wow_dir='/missing', any_app=False))
