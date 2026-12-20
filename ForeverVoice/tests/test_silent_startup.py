@@ -82,10 +82,65 @@ class LifecycleTests(unittest.TestCase):
 
     def test_model_failure_is_visible(self):
         app = self.make_app()
-        with self.assertLogs(level='ERROR'), patch.object(fv, 'WhisperModel', side_effect=RuntimeError('offline')):
+        with self.assertLogs(level='ERROR'), patch.object(app, 'build_model', side_effect=RuntimeError('offline')):
             app.load_model()
         self.assertIn('Failed: offline', app.model_status)
         self.assertIsNone(app.model)
+
+    def test_apply_persists_model_and_microphone(self):
+        app = self.make_app()
+        app.model = Mock()
+        app.model_status = "Ready: base"
+        new_model = Mock()
+        reports = []
+        with patch.object(app, "build_model", return_value=new_model), \
+             patch.object(fv.sd, "check_input_settings", create=True), \
+             patch.object(fv, "save_local_config") as save:
+            app.apply_settings("small.en", 4, reports.append)
+        save.assert_called_once_with({"model": "small.en", "input_device": 4})
+        self.assertIs(app.model, new_model)
+        self.assertEqual(app.recorder.device, 4)
+        self.assertEqual(app.model_status, "Ready: small.en")
+        self.assertEqual(app.state, "idle")
+
+    def test_apply_failure_preserves_previous_model(self):
+        app = self.make_app()
+        previous = app.model = Mock()
+        app.model_status = "Ready: base"
+        reports = []
+        with patch.object(app, "build_model", side_effect=RuntimeError("offline")), \
+             patch.object(fv.sd, "check_input_settings", create=True), \
+             patch.object(fv, "save_local_config") as save, self.assertLogs(level="ERROR"):
+            app.apply_settings("medium.en", None, reports.append)
+        save.assert_not_called()
+        self.assertIs(app.model, previous)
+        self.assertIn("offline", reports[-1])
+        self.assertEqual(app.state, "idle")
+
+    def test_apply_while_recording_rejected(self):
+        app = self.make_app()
+        app.state = "recording"
+        with patch.object(app, "build_model") as build:
+            app.apply_settings("small.en", None, Mock())
+        build.assert_not_called()
+        self.assertEqual(app.state, "recording")
+
+    def test_download_and_loading_phases(self):
+        app = self.make_app()
+        fake_utils = types.ModuleType("faster_whisper.utils")
+        calls = []
+        def download(name, local_files_only=False):
+            calls.append((name, local_files_only, app.model_status))
+            if local_files_only:
+                raise FileNotFoundError()
+            return "/cached/model"
+        fake_utils.download_model = download
+        with patch.dict(sys.modules, {"faster_whisper.utils": fake_utils}), patch.object(fv, "WhisperModel") as model:
+            app.load_model()
+        model.assert_called_once_with("/cached/model", device="cpu", compute_type="int8")
+        self.assertIn("Checking cache", calls[0][2])
+        self.assertIn("Downloading", calls[1][2])
+        self.assertEqual(app.model_status, "Ready: base")
 
     def test_controller_mapping_preserved(self):
         app = self.make_app(); app.start_recording = Mock(); app.send_recording = Mock()

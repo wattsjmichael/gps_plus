@@ -6,7 +6,7 @@ Controller-first local speech-to-text chat for WoW Forever.
 
 Public users should download and run:
 
-`ForeverVoiceSetup-v0.4.0.exe`
+`ForeverVoiceSetup-v0.4.1.exe`
 
 The Setup app:
 
@@ -45,8 +45,8 @@ Prepare the versioned release artifact and SHA256:
 
 Output:
 
-- `release/ForeverVoiceSetup-v0.4.0.exe`
-- `release/ForeverVoiceSetup-v0.4.0-SHA256.txt`
+- `release/ForeverVoiceSetup-v0.4.1.exe`
+- `release/ForeverVoiceSetup-v0.4.1-SHA256.txt`
 
 The legacy `install.ps1` and `run-helper.ps1` scripts remain available for development only.
 
@@ -69,7 +69,7 @@ You can also reopen `ForeverVoiceSetup.exe` and click **Uninstall ForeverVoice**
 
 Uninstall removes the helper, saved microphone settings, Windows Startup entry, and the WoW addon folder.
 
-## v0.4.0 desktop helper (beta)
+## v0.4.1 desktop helper (beta)
 
 Open the helper to view standalone diagnostics, even with WoW closed. Closing the
 window keeps the helper in the tray. Use tray **Open**, **Start with Windows**, or
@@ -86,3 +86,9 @@ Exit stops controller polling and recording and waits for current model/transcri
 work to finish. No separate Whisper daemon or unrelated Python process is killed.
 
 Validation and Windows smoke-test steps: [docs/V0.4.0-VALIDATION.md](docs/V0.4.0-VALIDATION.md).
+
+### v0.4.1 settings and addon repair
+
+Open diagnostics, choose tiny.en, base.en, small.en or medium.en and a microphone, then Apply & Save. The first model download requires internet; status shows cache checking, downloading, loading and ready (not a byte percentage). Settings are applied only after a successful load and retained across restarts. The default is small.en when no model was saved.
+
+If the addon is missing, open Install / Repair Addon. Launch WoW first to help detection, or browse to its actual client folder containing the WoW executable. Verify the displayed destination and use Repair addon only. Restart the helper if the path changed and /reload in game. SavedVariables remain untouched.

@@ -14,6 +14,7 @@ import numpy as np
 import sounddevice as sd
 from faster_whisper import WhisperModel
 from pynput.keyboard import Controller, Key
+from fv_install import DEFAULT_MODEL, MODELS, selected_model, update_settings, read_settings
 
 SYSTEM = platform.system()
 SAMPLE_RATE = 16000
@@ -67,17 +68,10 @@ def appdata_dir() -> Path:
 
 def load_local_config() -> dict:
     p = appdata_dir() / "config.json"
-    if not p.exists():
-        return {}
-    try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    return read_settings(p)
 
 def save_local_config(data: dict):
-    (appdata_dir() / "config.json").write_text(
-        json.dumps(data, indent=2), encoding="utf-8"
-    )
+    update_settings(appdata_dir() / "config.json", **data)
 
 def frontmost_app_name():
     if SYSTEM == "Windows":
@@ -270,9 +264,10 @@ class App:
     def __init__(self, args):
         self.args = args
         self.stopping = threading.Event()
-        self.model_status = "Loading"
+        self.model_status = "Preparing model..."
         self.model = None
         self.workers = []
+        self.worker_lock = threading.Lock()
         self.state = "idle"
         self.channel = "general"
         self.prefix = "/1 "
@@ -294,19 +289,60 @@ class App:
         self.settings = ForeverVoiceSettings(Path(args.wow_dir))
         self.settings.refresh()
 
+    def build_model(self, name):
+        from faster_whisper.utils import download_model
+        self.model_status = "Checking cache: " + name
+        try:
+            folder = download_model(name, local_files_only=True)
+        except Exception:
+            self.model_status = "Downloading: " + name + " (first use may take a while)"
+            folder = download_model(name)
+        self.model_status = "Loading: " + name
+        return WhisperModel(folder, device="cpu", compute_type="int8")
+
     def load_model(self):
         try:
-            self.model = WhisperModel(self.args.model, device="cpu", compute_type="int8")
+            self.model = self.build_model(self.args.model)
             self.model_status = "Ready: " + self.args.model
         except Exception as exc:
             self.model_status = "Failed: " + str(exc)
             logging.exception("Model load failed")
 
     def worker(self, target, *args):
-        self.workers = [w for w in self.workers if w.is_alive()]
-        thread = threading.Thread(target=target, args=args)
-        self.workers.append(thread)
-        thread.start()
+        with self.worker_lock:
+            self.workers = [w for w in self.workers if w.is_alive()]
+            thread = threading.Thread(target=target, args=args)
+            self.workers.append(thread)
+            thread.start()
+
+    def apply_settings(self, name, device, report):
+        with self.lock:
+            if self.stopping.is_set() or self.state != "idle" or self.model_status.startswith(("Preparing", "Checking", "Downloading", "Loading")):
+                report("Busy. Wait for recording or model loading to finish.")
+                return
+            if name not in MODELS:
+                report("Choose a supported English model.")
+                return
+            self.state = "settings"
+        old_model, old_name = self.model, self.args.model
+        try:
+            sd.check_input_settings(device=device, channels=1, dtype="float32", samplerate=SAMPLE_RATE)
+            candidate = old_model if name == old_name and old_model is not None else self.build_model(name)
+            if self.stopping.is_set():
+                return
+            save_local_config({"model": name, "input_device": device})
+            self.model = candidate
+            self.args.model = name
+            self.recorder.device = device
+            self.model_status = "Ready: " + name
+            report("Settings saved. Ready to test.")
+        except Exception as exc:
+            self.model_status = "Ready: " + old_name if old_model is not None else "Failed: " + str(exc)
+            logging.exception("Settings change failed")
+            report("Settings not changed: " + str(exc))
+        finally:
+            with self.lock:
+                self.state = "idle"
 
     def bridge_signal(self, state, channel=None):
         if self.stopping.is_set():
@@ -529,7 +565,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--wow-dir", default=str(default_wow_dir()))
     p.add_argument("--input-device", type=int)
-    p.add_argument("--model", default="base")
+    p.add_argument("--model", default=None)
     p.add_argument("--any-app", action="store_true")
     p.add_argument("--enable-startup", action="store_true")
     p.add_argument("--background", action="store_true")
@@ -556,6 +592,7 @@ def main():
     try:
         migrate_startup()
         local = load_local_config()
+        args.model = selected_model(local, args.model)
         if args.wow_dir == str(default_wow_dir()) and local.get("wow_dir"):
             args.wow_dir = local["wow_dir"]
         app = App(args)

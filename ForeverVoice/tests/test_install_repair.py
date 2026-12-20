@@ -1,0 +1,93 @@
+from pathlib import Path
+import tempfile
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
+from fv_install import (VERSION, selected_model, update_settings, read_settings,
+                        resolve_wow, detect_wow, install_addon, verify_addon)
+import fv_install
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.client = self.root / "Game path with spaces" / "_classic_beta_"
+        self.client.mkdir(parents=True)
+        (self.client / "WowClassicB.exe").touch()
+        self.source = self.root / "source"
+        self.source.mkdir()
+        (self.source / "ForeverVoice.toc").write_text(f"## Version: {VERSION}\nForeverVoice.lua\n")
+        (self.source / "ForeverVoice.lua").write_text("-- Lua source\n")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_fresh_defaults_and_preserved_config(self):
+        self.assertEqual(selected_model({}), "small.en")
+        self.assertEqual(selected_model({"model": "medium.en"}), "medium.en")
+        self.assertEqual(selected_model({"model": "medium.en"}, "tiny.en"), "tiny.en")
+        config = self.root / "config.json"
+        update_settings(config, input_device=2, custom="keep", model="base.en")
+        update_settings(config, wow_dir=str(self.client))
+        self.assertEqual(read_settings(config)["custom"], "keep")
+        self.assertEqual(read_settings(config)["input_device"], 2)
+        self.assertEqual(read_settings(config)["model"], "base.en")
+
+    def test_reject_interface_only_and_normalize_parent(self):
+        wrong = self.root / "wrong"
+        (wrong / "Interface").mkdir(parents=True)
+        self.assertIsNone(resolve_wow(wrong))
+        self.assertIsNone(resolve_wow(""))
+        self.assertEqual(resolve_wow(self.client.parent), self.client)
+        self.assertEqual(resolve_wow(self.client / "WowClassicB.exe"), self.client)
+
+    def test_running_client_beats_stale_saved(self):
+        wrong = self.root / "wrong"
+        wrong.mkdir()
+        (wrong / "Wow.exe").touch()
+        self.assertEqual(detect_wow(wrong, (), [self.client / "WowClassicB.exe"]), self.client)
+
+    def test_ambiguous_parent_requires_manual_choice(self):
+        alt = self.client.parent / "_retail_"
+        alt.mkdir()
+        (alt / "Wow.exe").touch()
+        self.assertIsNone(resolve_wow(self.client.parent))
+
+    def test_install_and_repair_preserve_saved_variables(self):
+        wtf = self.client / "WTF" / "Account" / "SavedVariables"
+        wtf.mkdir(parents=True)
+        settings = wtf / "ForeverVoice.lua"
+        settings.write_text("bindings")
+        dest = install_addon(self.source, self.client)
+        self.assertEqual(dest, self.client / "Interface" / "AddOns" / "ForeverVoice")
+        (dest / "ForeverVoice.lua").unlink()
+        install_addon(self.source, self.client)
+        self.assertEqual(settings.read_text(), "bindings")
+        verify_addon(dest, self.source)
+
+    def test_invalid_payload_does_not_destroy_existing_addon(self):
+        dest = install_addon(self.source, self.client)
+        (self.source / "ForeverVoice.lua").unlink()
+        with self.assertRaises(RuntimeError):
+            install_addon(self.source, self.client)
+        self.assertTrue((dest / "ForeverVoice.lua").is_file())
+
+    def test_failed_postcopy_verification_rolls_back(self):
+        dest = install_addon(self.source, self.client)
+        (dest / "ForeverVoice.lua").write_text("old")
+        original_verify = fv_install.verify_addon
+        def fail_dest(folder, source=None):
+            if folder == dest:
+                raise RuntimeError("verification failure")
+            return original_verify(folder, source)
+        with patch.object(fv_install, "verify_addon", side_effect=fail_dest):
+            with self.assertRaises(RuntimeError):
+                install_addon(self.source, self.client)
+        self.assertEqual((dest / "ForeverVoice.lua").read_text(), "old")
+
+
+if __name__ == "__main__":
+    unittest.main()

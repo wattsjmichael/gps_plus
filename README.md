@@ -13,7 +13,7 @@ https://github.com/wattsjmichael/gps_plus/releases
 
 Download:
 
-`ForeverVoiceSetup-v0.4.0.exe`
+`ForeverVoiceSetup-v0.4.1.exe`
 
 Run it once. The setup app:
 
@@ -63,7 +63,7 @@ Speech-to-text runs locally on your PC using Whisper.
 
 ForeverVoice does not send your microphone audio to a hosted transcription service.
 
-## v0.4.0 desktop helper
+## v0.4.1 desktop helper
 
 The helper starts silently, provides a system tray icon and standalone diagnostics, and prevents duplicate instances. Open its window to check microphone, Whisper, controller, and WoW status. **Test Microphone** transcribes a three-second recording locally without sending game input. Use the tray to open diagnostics, toggle Windows startup, or exit.
 
@@ -126,4 +126,8 @@ Known-good controller snapshot:
 
 ## Status
 
-ForeverVoice v0.4.0 is a beta. Windows packaging is automated; physical microphone, controller, sign-in startup, and in-game smoke testing remain necessary.
+ForeverVoice v0.4.1 is a beta. Windows packaging is automated; physical microphone, controller, sign-in startup, and in-game smoke testing remain necessary.
+
+### v0.4.1 settings
+
+Choose a Whisper model (small.en by default), microphone, and Apply & Save in the helper. Model download/loading is shown in diagnostics. Use Install / Repair Addon to validate the client and repair missing addon files.
