@@ -346,9 +346,9 @@ class App:
             self.send_recording()
 
     def bridge_signal(self, state, channel=None):
-        if self.stopping.is_set() or (self.hotbar_enabled and not wow_frontmost()):
+        if self.stopping.is_set() or not wow_frontmost():
             return
-        # Ctrl+Alt+Shift + ordinary keys are consumed by the addon.
+        # Ctrl+Shift only. Never synthesize Alt+F4 or Ctrl+Alt+Delete.
         signals = {
             ("recording", "general"): Key.f5,
             ("recording", "trade"): Key.f6,
@@ -364,9 +364,9 @@ class App:
             ("idle", "general"): Key.f1,
             ("idle", "trade"): Key.f2,
             ("idle", "party"): Key.f3,
-            ("idle", "guild"): Key.f4,
+            ("idle", "guild"): Key.up,
             ("idle", "say"): Key.insert,
-            ("idle", "reply"): Key.delete,
+            ("idle", "reply"): Key.down,
             ("idle", "raid"): Key.page_up,
             ("idle", "instance"): Key.left,
             ("idle", "custom"): Key.right,
@@ -375,20 +375,29 @@ class App:
         if channel and channel.startswith("channel:"):
             bridge_channel = "custom"
         final = signals.get((state, bridge_channel)) or signals.get((state, None))
-        if final is None:
+        if final is None or final in (Key.f4, Key.delete):
             return
+        pressed = []
         try:
-            for mod in (Key.ctrl, Key.alt, Key.shift):
+            for mod in (Key.ctrl, Key.shift):
+                pressed.append(mod)
                 self.keyboard.press(mod)
             time.sleep(0.01)
+            if self.stopping.is_set() or not wow_frontmost():
+                return
+            pressed.append(final)
             self.keyboard.press(final)
             time.sleep(0.02)
-            self.keyboard.release(final)
-            for mod in (Key.shift, Key.alt, Key.ctrl):
-                self.keyboard.release(mod)
             log(f"HUD: {state}{'/' + channel if channel else ''}")
         except Exception as e:
             log(f"HUD bridge failed: {e}")
+        finally:
+            # A failure or focus change must never leave synthetic modifiers held.
+            for key in reversed(pressed):
+                try:
+                    self.keyboard.release(key)
+                except Exception as e:
+                    log(f"HUD bridge key release failed: {e}")
 
     def start_recording(self):
         with self.lock:

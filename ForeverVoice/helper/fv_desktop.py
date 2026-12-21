@@ -108,7 +108,7 @@ class Desktop:
     def repair(self):
         setup = Path(os.environ.get("LOCALAPPDATA", "")) / "ForeverVoice" / "ForeverVoiceSetup.exe"
         if not setup.is_file():
-            self.result.set("Setup not found. Run the downloaded v0.4.6 installer.")
+            self.result.set("Setup not found. Run the downloaded v0.4.7 installer.")
             return
         try:
             subprocess.Popen([str(setup), "--repair"], cwd=str(setup.parent))

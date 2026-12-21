@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.7 — Critical status shortcut fix (Beta)
+
+- Remove Alt from every helper-to-addon status signal, and never use F4 or Delete. Guild and Reply idle status now use Up and Down with Ctrl+Shift.
+- Require WoW foreground before status keys in both input modes, and always release synthetic keys on errors or focus loss.
+- Upgrade both helper and addon together. Prevents the suspected accidental Alt+F4 close after sending to Guild; actual client reproduction pending.
+
 ## 0.4.6 — Upgrade and hotbar repair (Beta)
 
 - Reuse existing voice macros despite whitespace/case differences, including manually created ForeverVoice macros. On name conflict, select an unused name and preserve the existing macro.
