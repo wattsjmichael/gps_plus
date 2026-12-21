@@ -16,20 +16,10 @@ from faster_whisper import WhisperModel
 from pynput.keyboard import Controller, Key
 from fv_install import DEFAULT_MODEL, MODELS, selected_model, update_settings, read_settings
 from fv_hotbar import HotbarWatcher
+from fv_voice import channel_prefix, parse_voice_command
 
 SYSTEM = platform.system()
 SAMPLE_RATE = 16000
-
-KNOWN_PREFIXES = {
-    "general": "/1 ",
-    "trade": "/2 ",
-    "party": "/p ",
-    "guild": "/g ",
-    "say": "/s ",
-    "reply": "/r ",
-    "raid": "/raid ",
-    "instance": "/i ",
-}
 
 DEFAULT_CONTROLLER = {
     "toggle": "PADDUP",
@@ -90,16 +80,6 @@ def frontmost_app_name():
 def wow_frontmost():
     n = (frontmost_app_name() or "").lower()
     return "warcraft" in n or n.startswith("wow")
-
-def channel_prefix(name: str | None):
-    if not name or name == "off":
-        return None
-    if name in KNOWN_PREFIXES:
-        return KNOWN_PREFIXES[name]
-    m = re.fullmatch(r"channel:(\d+)", name)
-    if m:
-        return f"/{m.group(1)} "
-    return None
 
 class ForeverVoiceSettings:
     def __init__(self, wow_dir: Path):
@@ -276,6 +256,9 @@ class App:
         self.active_prefix = None
 
         local = load_local_config()
+        saved_channel = local.get("voice_channel")
+        if channel_prefix(saved_channel):
+            self.channel, self.prefix = saved_channel, channel_prefix(saved_channel)
         self.hotbar_enabled = local.get("hotbar_enabled") is True
         self.hotbar_status = "Waiting for WoW marker" if self.hotbar_enabled else "Off (direct controller mode)"
         device = args.input_device
@@ -378,6 +361,15 @@ class App:
             ("recording", "custom"): Key.home,
             ("transcribing", None): Key.end,
             ("idle", None): Key.page_down,
+            ("idle", "general"): Key.f1,
+            ("idle", "trade"): Key.f2,
+            ("idle", "party"): Key.f3,
+            ("idle", "guild"): Key.f4,
+            ("idle", "say"): Key.insert,
+            ("idle", "reply"): Key.delete,
+            ("idle", "raid"): Key.page_up,
+            ("idle", "instance"): Key.left,
+            ("idle", "custom"): Key.right,
         }
         bridge_channel = channel
         if channel and channel.startswith("channel:"):
@@ -433,15 +425,21 @@ class App:
             if name != "off":
                 log(f"Unsupported channel slot: {name}")
             return
+        changed = name != self.channel
         self.channel, self.prefix = name, prefix
+        if changed:
+            try:
+                save_local_config({"voice_channel": name})
+            except Exception:
+                logging.exception("Could not save voice channel; kept for this session")
         if self.state == "recording":
             self.active_channel, self.active_prefix = name, prefix
             log(f"Recording destination changed: {name} ({prefix.strip()})")
             self.bridge_signal("recording", name)
 
     def on_controller_press(self, button, modifier_held):
-        if self.stopping.is_set():
-            return
+        if self.stopping.is_set() or self.hotbar_enabled:
+            return  # Voice-button mode never intercepts raw controller input.
         c = self.settings.controller
         if self.state == "idle":
             if not self.hotbar_enabled and button == c["toggle"] and not modifier_held:
@@ -476,20 +474,33 @@ class App:
             log(f"Transcript: {text}")
             if self.stopping.is_set():
                 return
-            if not wow_frontmost() and not self.args.any_app:
+            if not wow_frontmost() and (self.hotbar_enabled or not self.args.any_app):
                 log(f"WoW is not frontmost ({frontmost_app_name()}); not typing")
                 return
-            outgoing = (self.active_prefix or self.prefix) + text
+            intent = parse_voice_command(text)
+            if intent.error:
+                log(f"Voice command not sent: {intent.error}")
+                return
+            if intent.channel:
+                self.select_channel(intent.channel)
+                self.active_channel, self.active_prefix = self.channel, self.prefix
+                log(f"Voice channel selected: {self.channel}")
+            if not intent.message:
+                return  # Channel-only commands and empty escaped messages never send chat.
+            outgoing = (self.active_prefix or self.prefix) + intent.message
+            if self.stopping.is_set() or (self.hotbar_enabled and not wow_frontmost()):
+                return
             log(f"Sending: {outgoing}")
             self.deliver(outgoing)
             log(f"Sent to {self.active_channel or self.channel}")
         except Exception as e:
             log(f"Transcription/send failed: {e}")
         finally:
-            self.state = "idle"
-            self.active_channel = None
-            self.active_prefix = None
-            self.bridge_signal("idle")
+            with self.lock:
+                self.active_channel = None
+                self.active_prefix = None
+                self.bridge_signal("idle", self.channel if self.hotbar_enabled else None)
+                self.state = "idle"
 
     def type_text(self, text):
         for ch in text:

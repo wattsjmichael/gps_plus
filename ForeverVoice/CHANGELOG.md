@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.5 — Spoken chat channels (Beta)
+
+- Speak a leading channel name and message to route chat; select a channel alone or say “Switch to guild” to change without sending.
+- Sticky channel saved between recordings and helper restarts. Idle button shows the destination; updates after transcription.
+- “Literal message” escape prevents leading words from being treated as commands. Invalid explicit switch commands do not send chat.
+- No raw controller interception or D-pad suppression in hotbar mode; old bindings retained for legacy mode.
+- Live Windows/Whisper and WoW integration testing pending.
+
 ## 0.4.4 — Recording on the action bar (Beta)
 
 - Voice button turns red with REC and channel while recording, amber while transcribing; normal icon returns on idle.

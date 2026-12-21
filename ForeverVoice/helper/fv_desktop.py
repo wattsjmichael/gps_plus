@@ -6,6 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 from fv_install import MODELS, verify_addon, addon_destination
+from fv_voice import channel_name
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -107,7 +108,7 @@ class Desktop:
     def repair(self):
         setup = Path(os.environ.get("LOCALAPPDATA", "")) / "ForeverVoice" / "ForeverVoiceSetup.exe"
         if not setup.is_file():
-            self.result.set("Setup not found. Run the downloaded v0.4.4 installer.")
+            self.result.set("Setup not found. Run the downloaded v0.4.5 installer.")
             return
         try:
             subprocess.Popen([str(setup), "--repair"], cwd=str(setup.parent))
@@ -124,7 +125,7 @@ class Desktop:
         if enabled and not messagebox.askyesno("Enable hotbar mode",
                 "ForeverVoice will read a small visible color marker at the top-left of the foreground WoW window. "
                 "Images are processed locally in memory, never saved or uploaded. Direct controller Start/Send is disabled; "
-                "channel shortcuts still work while recording. Use windowed or borderless SDR mode. Enable?",
+                "say the destination at the beginning of your message instead. Use windowed or borderless SDR mode. Enable?",
                 parent=self.root):
             self.hotbar.set(self.app.hotbar_enabled)
             return
@@ -170,7 +171,7 @@ class Desktop:
         busy = self.app.state != "idle" or self.app.model_status.startswith(("Preparing", "Checking", "Downloading", "Loading"))
         self.apply_button.configure(state="disabled" if busy else "normal")
         self.test_button.configure(state="disabled" if busy or self.app.model is None else "normal")
-        self.hotbar_status.set("Hotbar: " + self.app.hotbar_status)
+        self.hotbar_status.set("Hotbar: " + self.app.hotbar_status + " | Chat: " + channel_name(self.app.channel))
         watcher = self.app.watcher
         controller = ('Connected (XInput slot 0)' if watcher.connected else
                       'Disconnected (XInput slot 0)' if watcher.xinput else 'XInput unavailable')

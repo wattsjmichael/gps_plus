@@ -18,7 +18,7 @@ for name in ('numpy', 'sounddevice', 'faster_whisper', 'pynput', 'pynput.keyboar
 sys.modules['faster_whisper'].WhisperModel = Mock()
 sys.modules['pynput.keyboard'].Controller = Mock()
 sys.modules['pynput.keyboard'].Key = types.SimpleNamespace(**{
-    name: name for name in ['f5','f6','f7','f8','f9','f10','f11','f12','home','end',
+    name: name for name in ['f1','f2','f3','f4','insert','delete','page_up','left','right','f5','f6','f7','f8','f9','f10','f11','f12','home','end',
                             'page_down','ctrl','alt','shift','enter']})
 import forevervoice as fv
 
@@ -54,8 +54,8 @@ class LifecycleTests(unittest.TestCase):
             handle.close.assert_called_once()
             self.assertTrue(instance.request.exists())
 
-    def make_app(self):
-        with patch.object(fv, 'load_local_config', return_value={}):
+    def make_app(self, config=None):
+        with patch.object(fv, 'load_local_config', return_value=config or {}):
             return fv.App(types.SimpleNamespace(input_device=None, model='base', wow_dir='/missing', any_app=False))
 
     def test_test_microphone_never_sends_keys(self):
@@ -147,7 +147,8 @@ class LifecycleTests(unittest.TestCase):
         app.on_controller_press('PADDUP', False)
         app.start_recording.assert_called_once()
         app.state = 'recording'
-        app.on_controller_press('PADDRIGHT', True)
+        with patch.object(fv, 'save_local_config'):
+            app.on_controller_press('PADDRIGHT', True)
         self.assertEqual((app.channel, app.prefix), ('trade', '/2 '))
         app.on_controller_press('PADDUP', False)
         app.send_recording.assert_called_once()
@@ -161,7 +162,7 @@ class LifecycleTests(unittest.TestCase):
         app.on_controller_press("PADDUP", False)
         app.send_recording.assert_not_called()
         app.on_controller_press("PADDRIGHT", True)
-        self.assertEqual((app.channel, app.prefix), ("trade", "/2 "))
+        self.assertEqual((app.channel, app.prefix), ("general", "/1 "))
 
     def test_hotbar_explicit_press_and_foreground_guard(self):
         app = self.make_app(); app.hotbar_enabled = True
@@ -194,6 +195,60 @@ class LifecycleTests(unittest.TestCase):
         with patch.object(fv.time, "sleep"):
             app.deliver("/g hello")
         app.type_text.assert_called_once_with("/g hello")
+
+    def test_spoken_channels_stick_and_commands_never_send_chat(self):
+        app = self.make_app({"hotbar_enabled": True})
+        app.model = Mock(); app.deliver = Mock(); app.bridge_signal = Mock()
+        def say(text):
+            app.state = "transcribing"
+            app.active_channel, app.active_prefix = app.channel, app.prefix
+            app.model.transcribe.return_value = ([types.SimpleNamespace(text=text)], None)
+            app.finish([0.1])
+        with patch.object(fv, "wow_frontmost", return_value=True), patch.object(fv, "save_local_config") as save:
+            say("Guild, anyone up for a dungeon?")
+            app.deliver.assert_called_once_with("/g anyone up for a dungeon?")
+            save.assert_called_once_with({"voice_channel": "guild"})
+            app.bridge_signal.assert_called_with("idle", "guild")
+            app.deliver.reset_mock(); save.reset_mock()
+            say("I am ready")
+            app.deliver.assert_called_once_with("/g I am ready")
+            save.assert_not_called()
+            app.deliver.reset_mock()
+            say("Switch to party.")
+            app.deliver.assert_not_called()
+            save.assert_called_once_with({"voice_channel": "party"})
+            app.bridge_signal.assert_called_with("idle", "party")
+            say("Say.")
+            app.deliver.assert_not_called()
+            say("Switch to bananas.")
+            app.deliver.assert_not_called()
+            self.assertEqual((app.channel, app.prefix), ("say", "/s "))
+            say("Literal message guild chat is great")
+            app.deliver.assert_called_once_with("/s guild chat is great")
+        self.assertEqual(app.state, "idle")
+
+    def test_saved_channel_and_bad_config(self):
+        app = self.make_app({"voice_channel": "guild"})
+        self.assertEqual((app.channel, app.prefix), ("guild", "/g "))
+        self.assertEqual(self.make_app({"voice_channel": "/run"}).channel, "general")
+
+    def test_voice_command_does_not_switch_or_send_outside_game(self):
+        app = self.make_app({"hotbar_enabled": True})
+        app.model = Mock(); app.deliver = Mock(); app.bridge_signal = Mock()
+        app.model.transcribe.return_value = ([types.SimpleNamespace(text="guild hello")], None)
+        app.args.any_app = True
+        with patch.object(fv, "wow_frontmost", return_value=False), patch.object(fv, "save_local_config") as save:
+            app.finish([0.1])
+            save.assert_not_called()
+        app.deliver.assert_not_called()
+        self.assertEqual(app.channel, "general")
+
+    def test_idle_channel_bridge_has_distinct_state_keys(self):
+        app = self.make_app({"hotbar_enabled": True})
+        with patch.object(fv, "wow_frontmost", return_value=True), patch.object(fv.time, "sleep"):
+            app.bridge_signal("idle", "guild")
+        app.keyboard.press.assert_any_call(fv.Key.f4)
+        self.assertNotIn(unittest.mock.call(fv.Key.f8), app.keyboard.press.call_args_list)
 
     def test_shutdown_prevents_transcript_delivery(self):
         app = self.make_app(); app.stopping.set(); app.model = Mock()
