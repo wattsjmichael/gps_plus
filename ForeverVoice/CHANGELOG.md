@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6 — Upgrade and hotbar repair (Beta)
+
+- Reuse existing voice macros despite whitespace/case differences, including manually created ForeverVoice macros. On name conflict, select an unused name and preserve the existing macro.
+- Reopen onboarding when hotbar mode is enabled but a compatible named macro is missing; confirm pickup and provide manual fallback.
+- Retry transient Windows executable locks with staged replacement; retain prior executable if replacement fails and identify the locked filename. Stop the helper process tree before upgrade.
+- No changes to speech routing, existing keybindings or selected model. Live Windows and WoW validation pending.
+
 ## 0.4.5 — Spoken chat channels (Beta)
 
 - Speak a leading channel name and message to route chat; select a channel alone or say “Switch to guild” to change without sending.

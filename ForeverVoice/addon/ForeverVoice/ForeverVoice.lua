@@ -173,6 +173,35 @@ end
 -- Visible, small, non-interactive marker; enabled when the voice action is picked up.
 local HOTBAR_MACRO = "FV StartSend"
 local HOTBAR_BODY = "/fv voice"
+-- Never replace unrelated macros. WoW may return trailing whitespace/newlines.
+local function isVoiceBody(body)
+  if type(body) ~= "string" then return false end
+  return body:gsub("^%s+", ""):gsub("%s+$", ""):gsub("[ \t]+", " "):lower() == HOTBAR_BODY
+end
+local function voiceMacroBody(index)
+  if not index then return nil end
+  if GetMacroBody then
+    local ok, body = pcall(GetMacroBody, index)
+    if ok and type(body) == "string" then return body end
+  end
+  if GetMacroInfo then
+    local ok, _, _, body = pcall(GetMacroInfo, index)
+    if ok then return body end
+  end
+end
+local function findVoiceMacro()
+  if not GetMacroIndexByName then return nil, nil end
+  local names = {HOTBAR_MACRO, "ForeverVoice", "FV Voice"}
+  for n = 2, 20 do table.insert(names, "FV Voice " .. n) end
+  local free
+  for _, name in ipairs(names) do
+    local index = GetMacroIndexByName(name)
+    if index and index > 0 then
+      if isVoiceBody(voiceMacroBody(index)) then return index, name end
+    elseif not free then free = name end
+  end
+  return nil, free
+end
 local hotbarSequence = 0
 local hotbarSession = math.random(0, 255)
 local function chatNotice(message)
@@ -210,7 +239,7 @@ local function updateHotbarMarker()
     cells[i]:SetColorTexture(color[1], color[2], color[3], 1)
   end
   hotbarMarker:SetShown(ForeverVoiceDB.hotbarEnabled == true)
-  if refreshVoiceTiles then refreshVoiceTiles() end
+  if refreshVoiceTiles then pcall(refreshVoiceTiles) end
 end
 
 local function pickupHotbarMacro()
@@ -228,19 +257,17 @@ local function pickupHotbarMacro()
     updateHotbarMarker()
     return
   end
-  local index = GetMacroIndexByName(HOTBAR_MACRO)
-  if index and index > 0 then
-    local _, _, body = GetMacroInfo(index)
-    if body ~= HOTBAR_BODY then
-      chatNotice("A different macro uses FV StartSend. Create a new macro manually with /fv voice.")
+  local index, name = findVoiceMacro()
+  if not index then
+    if not name then
+      chatNotice("No available voice macro name. Create a new macro manually with /fv voice.")
       ForeverVoiceDB.hotbarEnabled = true
       updateHotbarMarker()
       return
     end
-  else
     local textureID = tonumber(icon.mic.GetTextureFileID and icon.mic:GetTextureFileID())
     if not textureID or textureID <= 0 then textureID = 134400 end
-    local ok, result = pcall(CreateMacro, HOTBAR_MACRO, textureID, HOTBAR_BODY, false)
+    local ok, result = pcall(CreateMacro, name, textureID, HOTBAR_BODY, false)
     if not ok or not result or result == 0 then
       chatNotice("Could not create a macro. Free a macro slot or create one manually with /fv voice.")
       ForeverVoiceDB.hotbarEnabled = true
@@ -252,10 +279,10 @@ local function pickupHotbarMacro()
   ForeverVoiceDB.hotbarEnabled = true
   updateHotbarMarker()
   local ok = pcall(PickupMacro, index)
-  if ok then
+  if ok and (not GetCursorInfo or GetCursorInfo() == "macro") then
     chatNotice("Drop the voice button on any action bar slot.")
   else
-    chatNotice("Open /macro and drag FV StartSend to a slot.")
+    chatNotice("Open /macro and drag " .. tostring(name) .. " to a slot.")
   end
 end
 
@@ -618,15 +645,13 @@ local actionPrefixes = {"ActionButton", "MultiBarBottomLeftButton", "MultiBarBot
 local tilesDirty = true
 
 local function isVoiceMacro(id)
-  if not id or not GetMacroInfo then return false end
-  local _, _, body = GetMacroInfo(id)
-  return body == HOTBAR_BODY
+  return isVoiceBody(voiceMacroBody(id))
 end
 
 local function isVoiceAction(button)
   local kind = button.GetAttribute and button:GetAttribute("type")
   if kind == "macro" then
-    return isVoiceMacro(button:GetAttribute("macro")) or button:GetAttribute("macrotext") == HOTBAR_BODY
+    return isVoiceMacro(button:GetAttribute("macro")) or isVoiceBody(button:GetAttribute("macrotext"))
   end
   if kind and kind ~= "action" then return false end
   -- ConsolePort/LibActionButton publishes the resolved current action in the
@@ -644,7 +669,7 @@ local function addVoiceTile(button)
   if not button or actionTiles[button] or not button.CreateTexture or not button.CreateFontString then return end
   local tint = button:CreateTexture(nil, "OVERLAY", nil, 6)
   local artwork = button.icon or button.Icon
-  if artwork and artwork.GetObjectType and artwork:GetObjectType() == "Texture" then
+  if (type(artwork) == "table" or type(artwork) == "userdata") and artwork.GetObjectType and artwork:GetObjectType() == "Texture" then
     tint:SetAllPoints(artwork)
   else
     tint:SetAllPoints(button)
@@ -811,7 +836,7 @@ events:SetScript("OnEvent", function(_, event)
     applyVisualState()
     syncRecordingOverrides()
     C_Timer.After(1.0, function()
-      if not ForeverVoiceDB.voiceButtonIntroSeen then
+      if not ForeverVoiceDB.voiceButtonIntroSeen or (ForeverVoiceDB.hotbarEnabled == true and not findVoiceMacro()) then
         welcome:Show()
       end
     end)

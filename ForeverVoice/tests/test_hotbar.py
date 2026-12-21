@@ -76,9 +76,16 @@ class HotbarTests(unittest.TestCase):
         self.assertIn('makeVoicePage(options)', lua)
         self.assertIn('Settings.RegisterAddOnCategory(category)', lua)
         self.assertIn('InterfaceOptions_AddCategory(options)', lua)
-        self.assertIn('if not ForeverVoiceDB.voiceButtonIntroSeen then', lua)
+        self.assertIn('if not ForeverVoiceDB.voiceButtonIntroSeen or', lua)
         self.assertIn('ForeverVoiceDB.voiceButtonIntroSeen = true', lua)
-        self.assertIn('return body == HOTBAR_BODY', lua)
+        self.assertIn('return isVoiceBody(voiceMacroBody(id))', lua)
+
+    def test_macro_collision_fallback_contract(self):
+        lua = (Path(__file__).resolve().parents[1] / "addon" / "ForeverVoice" / "ForeverVoice.lua").read_text(encoding="utf-8")
+        self.assertIn('local names = {HOTBAR_MACRO, "ForeverVoice", "FV Voice"}', lua)
+        self.assertIn('local index, name = findVoiceMacro()', lua)
+        self.assertIn('pcall(CreateMacro, name, textureID, HOTBAR_BODY, false)', lua)
+        self.assertNotIn('EditMacro(', lua)
 
     def test_action_tile_presentation_contract(self):
         lua = (Path(__file__).resolve().parents[1] / "addon" / "ForeverVoice" / "ForeverVoice.lua").read_text(encoding="utf-8")
