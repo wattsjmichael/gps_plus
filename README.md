@@ -13,7 +13,7 @@ https://github.com/wattsjmichael/gps_plus/releases
 
 Download:
 
-`ForeverVoiceSetup-v0.4.4.exe`
+`ForeverVoiceSetup-v0.4.5.exe`
 
 Run it once. The setup app:
 
@@ -31,9 +31,9 @@ Choose **Action bar microphone** and click **Install / Update + Enable Voice But
 
 Press one controller button to start recording. Keep playing while you talk.
 
-While recording, hold your channel modifier and tap a D-pad direction to choose where the message goes. Press the same Voice button again to transcribe and send.
+Say a destination at the beginning, e.g. “Guild, anyone up for a dungeon?” Press the same Voice button again to transcribe and send. The destination stays selected until you say another one; “Switch to party” changes channel without sending chat.
 
-Recommended layout:
+Legacy controller mode only — recommended layout:
 
 - LT + Up → General
 - LT + Right → Trade
@@ -53,7 +53,7 @@ Each direction can instead be assigned to:
 - any joined numbered channel
 - Off
 
-ForeverVoice temporarily suppresses the D-pad gameplay bindings while recording, so changing channels does **not** also fire an ability.
+Hotbar mode never intercepts raw D-pad input, even during recording. In legacy direct-controller mode, the optional channel shortcuts temporarily suppress their corresponding gameplay bindings.
 
 ## Local transcription
 
@@ -61,7 +61,7 @@ Speech-to-text runs locally on your PC using Whisper.
 
 ForeverVoice does not send your microphone audio to a hosted transcription service.
 
-## v0.4.4 desktop helper
+## v0.4.5 desktop helper
 
 The helper starts silently, provides a system tray icon and standalone diagnostics, and prevents duplicate instances. Open its window to check microphone, Whisper, controller, and WoW status. **Test Microphone** transcribes a three-second recording locally without sending game input. Use the tray to open diagnostics, toggle Windows startup, or exit.
 
@@ -124,9 +124,9 @@ Known-good controller snapshot:
 
 ## Status
 
-ForeverVoice v0.4.4 is a beta. Windows packaging is automated; physical microphone, controller, sign-in startup, and in-game smoke testing remain necessary.
+ForeverVoice v0.4.5 is a beta. Windows packaging is automated; physical microphone, controller, sign-in startup, and in-game smoke testing remain necessary.
 
-### v0.4.4 settings
+### v0.4.5 settings
 
 Choose a Whisper model (small.en by default), microphone, and Apply & Save in the helper. Model download/loading is shown in diagnostics. Use Install / Repair Addon to validate the client and repair missing addon files.
 

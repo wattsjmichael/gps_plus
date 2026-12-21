@@ -41,12 +41,16 @@ local CHANNEL_INFO = {
   party = { label = "P", name = "Party /p" },
   guild = { label = "G", name = "Guild /g" },
   say = { label = "S", name = "Say /s" },
-  reply = { label = "R", name = "Reply to last whisper /r" },
+  reply = { label = "W", name = "Reply to last whisper /r" },
   raid = { label = "R", name = "Raid /raid" },
   instance = { label = "I", name = "Instance /i" },
   custom = { label = "#", name = "Numbered channel" },
   off = { label = "-", name = "Off" },
 }
+
+if CHANNEL_INFO[ForeverVoiceDB.voiceChannel] and ForeverVoiceDB.voiceChannel ~= "off" then
+  channel = ForeverVoiceDB.voiceChannel
+end
 
 local function channelInfo(which)
   if which and string.match(which, "^channel:%d+$") then
@@ -309,7 +313,7 @@ local function installRecordingOverrides()
 end
 
 local function syncRecordingOverrides()
-  if state == "recording" then
+  if state == "recording" and ForeverVoiceDB.hotbarEnabled ~= true then
     if not overridesInstalled then installRecordingOverrides() end
   elseif overridesInstalled or overrideDeferred then
     clearRecordingOverrides()
@@ -338,8 +342,18 @@ bridge:SetScript("OnKeyDown", function(_, key)
   elseif key == "HOME" then state, channel = "recording", "custom"
   elseif key == "END" then state = "transcribing"
   elseif key == "PAGEDOWN" then state = "idle"
+  elseif key == "F1" then state, channel = "idle", "general"
+  elseif key == "F2" then state, channel = "idle", "trade"
+  elseif key == "F3" then state, channel = "idle", "party"
+  elseif key == "F4" then state, channel = "idle", "guild"
+  elseif key == "INSERT" then state, channel = "idle", "say"
+  elseif key == "DELETE" then state, channel = "idle", "reply"
+  elseif key == "PAGEUP" then state, channel = "idle", "raid"
+  elseif key == "LEFT" then state, channel = "idle", "instance"
+  elseif key == "RIGHT" then state, channel = "idle", "custom"
   else return end
 
+  ForeverVoiceDB.voiceChannel = channel
   preview = false
   applyVisualState()
   syncRecordingOverrides()
@@ -426,7 +440,7 @@ setup.title:SetText("ForeverVoice Setup")
 setup.help = setup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 setup.help:SetPoint("TOP", setup.title, "BOTTOM", 0, -7)
 setup.help:SetWidth(500)
-setup.help:SetText("Legacy controller binding and recording channel shortcuts. Save + Reload applies changes.")
+setup.help:SetText("Legacy mode only: controller binding and channel shortcuts. Voice-button mode uses spoken channels instead.")
 
 local function label(text, x, y, template)
   local fs = setup:CreateFontString(nil, "OVERLAY", template or "GameFontNormal")
@@ -455,7 +469,7 @@ local voiceButton = makeCaptureButton("controllerToggle", -112)
 local modifierButton = makeCaptureButton("controllerModifier", -148)
 
 label("2. Channel slots", 28, -196, "GameFontNormalLarge")
-label("These only take over while recording. Set unused directions to Off.", 42, -226, "GameFontHighlightSmall")
+label("Legacy mode only. Set unused directions to Off.", 42, -226, "GameFontHighlightSmall")
 
 local slotDefs = {
   { key = "controllerUpChannel", text = "Modifier + Up", y = -258 },
@@ -551,7 +565,7 @@ local function makeVoicePage(parent)
   instructions:SetPoint("LEFT", microphone, "RIGHT", 16, 0)
   instructions:SetWidth(290)
   instructions:SetJustifyH("LEFT")
-  instructions:SetText("Drag this microphone to your action bar.\nPress once to record, again to send.")
+  instructions:SetText("Drag this microphone to your action bar.\nSay e.g. Guild, hello! Press again to send.")
   local advanced = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   advanced:SetSize(210, 25)
   advanced:SetPoint("TOPLEFT", 28, -140)
@@ -638,9 +652,17 @@ local function addVoiceTile(button)
   local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall", 7)
   label:SetPoint("CENTER", tint, "CENTER", 0, 0)
   label:SetTextColor(1, 1, 1, 1)
+  local badge = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall", 7)
+  badge:SetPoint("BOTTOMRIGHT", tint, "BOTTOMRIGHT", -2, 2)
+  badge:SetTextColor(1, 1, 1, 1)
+  if badge.SetShadowColor then
+    badge:SetShadowColor(0, 0, 0, 1)
+    badge:SetShadowOffset(1, -1)
+  end
   tint:Hide()
   label:Hide()
-  actionTiles[button] = {tint = tint, label = label}
+  badge:Hide()
+  actionTiles[button] = {tint = tint, label = label, badge = badge}
 end
 
 local function discoverVoiceTiles()
@@ -677,8 +699,10 @@ refreshVoiceTiles = function()
   local enabled = ForeverVoiceDB.hotbarEnabled == true
   if enabled and tilesDirty then discoverVoiceTiles() end
   for button, tile in pairs(actionTiles) do
-    local active = enabled and (state == "recording" or state == "transcribing") and isVoiceAction(button)
+    local voiceButton = enabled and isVoiceAction(button)
+    local active = voiceButton and (state == "recording" or state == "transcribing")
     if active then
+      tile.badge:Hide()
       if state == "recording" then
         tile.tint:SetColorTexture(0.76, 0.025, 0.035, 0.88)
         tile.label:SetText("REC " .. channelInfo(channel).label)
@@ -691,6 +715,12 @@ refreshVoiceTiles = function()
     else
       tile.tint:Hide()
       tile.label:Hide()
+      if voiceButton and state == "idle" then
+        tile.badge:SetText(channelInfo(channel).label)
+        tile.badge:Show()
+      else
+        tile.badge:Hide()
+      end
     end
   end
 end

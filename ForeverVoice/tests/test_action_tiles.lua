@@ -32,8 +32,8 @@ local function makeButton(attributes, action)
     return self.tint
   end
   function b:CreateFontString()
-    self.label = region()
-    return self.label
+    if not self.label then self.label = region(); return self.label end
+    self.badge = region(); return self.badge
   end
   return b
 end
@@ -63,21 +63,30 @@ function GetMacroInfo(id)
 end
 function GetActionText(slot) return slot == 1 and "FV StartSend" or "Other" end
 function CreateFrame()
-  return {RegisterEvent=function() end, SetScript=function() end}
+  return {RegisterEvent=function() end, SetScript=function(self, kind, fn) self[kind] = fn end,
+    SetSize=function() end, SetPoint=function() end, EnableKeyboard=function() end,
+    SetPropagateKeyboardInput=function() end, Show=function() end}
 end
 local HOTBAR_BODY = "/fv voice"
+function IsControlKeyDown() return true end
+function IsAltKeyDown() return true end
+function IsShiftKeyDown() return true end
+local overrideCount = 0
+function ClearOverrideBindings() end
+function SetOverrideBindingClick() overrideCount = overrideCount + 1 end
+local function setting(key) return key end
 ForeverVoiceDB = {hotbarEnabled=true}
 local state, channel, preview = "idle", "guild", false
-local function channelInfo() return {label="G"} end
+local function channelInfo(ch) return {label=ch == "party" and "P" or "G"} end
 local icon = region()
 icon.mic, icon.dot, icon.badge = region(), region(), {text=region()}
 local pulse = {IsPlaying=function() return false end, Play=function() end, Stop=function() end}
 ]]
 local checks = [[
 applyVisualState()
-assert(stock.created == 1 and custom.created == 1 and not stock.tint.visible)
+assert(stock.created == 1 and custom.created == 1 and not stock.tint.visible and stock.badge.visible and stock.badge.text == "G")
 state = "recording"; applyVisualState()
-assert(stock.tint.visible and stock.label.text == "REC G" and not icon.visible)
+assert(stock.tint.visible and stock.label.text == "REC G" and not stock.badge.visible and not icon.visible)
 assert(custom.tint.visible and direct.tint.visible and stock.tint.color[1] > stock.tint.color[2])
 assert(not other.tint.visible and not unrelated.tint.visible)
 combat = true
@@ -93,9 +102,20 @@ refreshVoiceTiles(); assert(late.created == 0)
 combat = false; refreshVoiceTiles(); assert(late.tint.visible)
 state = "idle"; applyVisualState()
 assert(not stock.tint.visible and not custom.tint.visible and not late.tint.visible and not icon.visible)
+assert(stock.badge.visible and stock.badge.text == "G" and not other.badge.visible)
 ForeverVoiceDB.hotbarEnabled = false; state = "recording"; applyVisualState()
 assert(icon.visible and not stock.tint.visible and not custom.tint.visible)
+ForeverVoiceDB.hotbarEnabled = true
+bridge.OnKeyDown(bridge, "F7")
+assert(state == "recording" and channel == "party" and overrideCount == 0 and not icon.visible)
+bridge.OnKeyDown(bridge, "F4")
+assert(state == "idle" and channel == "guild" and ForeverVoiceDB.voiceChannel == "guild")
+assert(stock.badge.visible and stock.badge.text == "G" and not stock.tint.visible)
+ForeverVoiceDB.hotbarEnabled = false
+bridge.OnKeyDown(bridge, "F7")
+assert(state == "recording" and overrideCount == 4 and icon.visible)
 print("Action tile regression checks passed")
 ]]
 assert(load(mock .. section("local refreshVoiceTiles", "-- Explicit action-bar macro") ..
+  section("-- Recording-only D-pad suppression", "-- Smart channel choices") ..
   section("-- Voice tile rendering:", "local controllerCapture =") .. checks))()
