@@ -78,7 +78,19 @@ class HotbarTests(unittest.TestCase):
         self.assertIn('InterfaceOptions_AddCategory(options)', lua)
         self.assertIn('if not ForeverVoiceDB.voiceButtonIntroSeen then', lua)
         self.assertIn('ForeverVoiceDB.voiceButtonIntroSeen = true', lua)
-        self.assertIn('isVoice = body == HOTBAR_BODY', lua)
+        self.assertIn('return body == HOTBAR_BODY', lua)
+
+    def test_action_tile_presentation_contract(self):
+        lua = (Path(__file__).resolve().parents[1] / "addon" / "ForeverVoice" / "ForeverVoice.lua").read_text(encoding="utf-8")
+        self.assertIn('ForeverVoiceDB.hotbarEnabled == true and (state ~= "idle" or not preview)', lua)
+        self.assertIn('tile.label:SetText("REC " .. channelInfo(channel).label)', lua)
+        self.assertIn('tile.label:SetText("...")', lua)
+        self.assertIn('tile.tint:Hide()', lua)
+        self.assertIn('frame:GetAttribute("labtype-" .. tostring(labState))', lua)
+        tile_code = lua.split('-- Voice tile rendering:', 1)[1].split('local controllerCapture', 1)[0]
+        self.assertNotIn('SetAttribute(', tile_code)
+        self.assertNotIn('EditMacro(', tile_code)
+        self.assertNotIn('SetVertexColor(', tile_code)
 
     def test_addon_protocol_matches_helper(self):
         lua = (Path(__file__).resolve().parents[1] / "addon" / "ForeverVoice" / "ForeverVoice.lua").read_text(encoding="utf-8")

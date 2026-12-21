@@ -127,7 +127,17 @@ fade:SetToAlpha(0.35)
 fade:SetDuration(0.55)
 fade:SetSmoothing("IN_OUT")
 
+local refreshVoiceTiles
 local function applyVisualState()
+  -- In voice-button mode the action bar is the sole recording indicator.
+  -- Keep the movable HUD for legacy direct controller mode and explicit preview.
+  if refreshVoiceTiles then refreshVoiceTiles() end
+  if ForeverVoiceDB.hotbarEnabled == true and (state ~= "idle" or not preview) then
+    if pulse:IsPlaying() then pulse:Stop() end
+    icon:SetAlpha(1)
+    icon:Hide()
+    return
+  end
   local info = channelInfo(channel)
   icon.badge.text:SetText(info.label)
 
@@ -196,6 +206,7 @@ local function updateHotbarMarker()
     cells[i]:SetColorTexture(color[1], color[2], color[3], 1)
   end
   hotbarMarker:SetShown(ForeverVoiceDB.hotbarEnabled == true)
+  if refreshVoiceTiles then refreshVoiceTiles() end
 end
 
 local function pickupHotbarMacro()
@@ -584,49 +595,121 @@ elseif InterfaceOptions_AddCategory then
   InterfaceOptions_AddCategory(options)
 end
 
--- Show a status dot on matching default action buttons, using the confirmed
--- helper state (not an optimistic toggle). Never alter the action or bindings.
-local actionDots = {}
+-- Voice tile rendering: our own non-interactive regions, never change the
+-- original icon, macro, secure type, action or bindings.
+local actionTiles = {}
+local stockButtons = {}
 local actionPrefixes = {"ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
   "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button"}
-local function refreshVoiceDots()
-  if not GetActionInfo or not GetMacroInfo then return end
+local tilesDirty = true
+
+local function isVoiceMacro(id)
+  if not id or not GetMacroInfo then return false end
+  local _, _, body = GetMacroInfo(id)
+  return body == HOTBAR_BODY
+end
+
+local function isVoiceAction(button)
+  local kind = button.GetAttribute and button:GetAttribute("type")
+  if kind == "macro" then
+    return isVoiceMacro(button:GetAttribute("macro")) or button:GetAttribute("macrotext") == HOTBAR_BODY
+  end
+  if kind and kind ~= "action" then return false end
+  -- ConsolePort/LibActionButton publishes the resolved current action in the
+  -- secure action attribute; stock buttons may expose the current slot as .action.
+  local slot = button.GetAttribute and button:GetAttribute("action")
+  if stockButtons[button] or kind == nil or slot == nil then slot = button.action or slot end
+  if type(slot) ~= "number" or slot <= 0 or not GetActionInfo then return false end
+  local actionKind, id = GetActionInfo(slot)
+  if actionKind ~= "macro" then return false end
+  if isVoiceMacro(id) then return true end
+  return GetActionText and isVoiceMacro(GetActionText(slot)) or false
+end
+
+local function addVoiceTile(button)
+  if not button or actionTiles[button] or not button.CreateTexture or not button.CreateFontString then return end
+  local tint = button:CreateTexture(nil, "OVERLAY", nil, 6)
+  local artwork = button.icon or button.Icon
+  if artwork and artwork.GetObjectType and artwork:GetObjectType() == "Texture" then
+    tint:SetAllPoints(artwork)
+  else
+    tint:SetAllPoints(button)
+  end
+  local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall", 7)
+  label:SetPoint("CENTER", tint, "CENTER", 0, 0)
+  label:SetTextColor(1, 1, 1, 1)
+  tint:Hide()
+  label:Hide()
+  actionTiles[button] = {tint = tint, label = label}
+end
+
+local function discoverVoiceTiles()
+  -- Preallocate cosmetic layers out of combat, including buttons that may
+  -- page to the voice action during combat. No enumeration on every frame.
+  if InCombatLockdown and InCombatLockdown() then return end
   for _, prefix in ipairs(actionPrefixes) do
     for n = 1, 12 do
       local button = _G[prefix .. n]
-      local slot = button and (button.action or (button.GetAttribute and button:GetAttribute("action")))
-      local dot = button and actionDots[button]
-      local isVoice = false
-      if type(slot) == "number" and state ~= "idle" then
-        local kind, id = GetActionInfo(slot)
-        if kind == "macro" and id then
-          local _, _, body = GetMacroInfo(id)
-          isVoice = body == HOTBAR_BODY
-        end
-      end
-      if isVoice and not dot and not (InCombatLockdown and InCombatLockdown()) then
-        dot = button:CreateTexture(nil, "OVERLAY")
-        dot:SetSize(10, 10)
-        dot:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
-        actionDots[button] = dot
-      end
-      if dot then
-        if isVoice then
-          if state == "recording" then dot:SetColorTexture(1, 0.12, 0.12, 1)
-          else dot:SetColorTexture(1, 0.75, 0.1, 1) end
-          dot:Show()
-        else dot:Hide() end
+      if button then
+        stockButtons[button] = true
+        addVoiceTile(button)
       end
     end
   end
+  if EnumerateFrames then
+    local frame = EnumerateFrames()
+    while frame do
+      if frame.IsObjectType and frame:IsObjectType("Button") and frame.GetAttribute then
+        local kind = frame:GetAttribute("type")
+        local labState = frame:GetAttribute("state")
+        if kind == "action" or kind == "macro" or
+          (labState and frame:GetAttribute("labtype-" .. tostring(labState))) then
+          addVoiceTile(frame)
+        end
+      end
+      frame = EnumerateFrames(frame)
+    end
+  end
+  tilesDirty = false
 end
-local elapsedDots = 0
-local dotsFrame = CreateFrame("Frame")
-dotsFrame:SetScript("OnUpdate", function(_, elapsed)
-  elapsedDots = elapsedDots + elapsed
-  if elapsedDots >= 0.25 then
-    elapsedDots = 0
-    if state ~= "idle" or next(actionDots) then refreshVoiceDots() end
+
+refreshVoiceTiles = function()
+  local enabled = ForeverVoiceDB.hotbarEnabled == true
+  if enabled and tilesDirty then discoverVoiceTiles() end
+  for button, tile in pairs(actionTiles) do
+    local active = enabled and (state == "recording" or state == "transcribing") and isVoiceAction(button)
+    if active then
+      if state == "recording" then
+        tile.tint:SetColorTexture(0.76, 0.025, 0.035, 0.88)
+        tile.label:SetText("REC " .. channelInfo(channel).label)
+      else
+        tile.tint:SetColorTexture(0.73, 0.39, 0.02, 0.88)
+        tile.label:SetText("...")
+      end
+      tile.tint:Show()
+      tile.label:Show()
+    else
+      tile.tint:Hide()
+      tile.label:Hide()
+    end
+  end
+end
+
+local elapsedTiles = 0
+local tilesFrame = CreateFrame("Frame")
+tilesFrame:RegisterEvent("PLAYER_LOGIN")
+tilesFrame:RegisterEvent("ADDON_LOADED")
+tilesFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+tilesFrame:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+tilesFrame:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
+tilesFrame:SetScript("OnEvent", function()
+  tilesDirty = true
+end)
+tilesFrame:SetScript("OnUpdate", function(_, elapsed)
+  elapsedTiles = elapsedTiles + elapsed
+  if elapsedTiles >= 0.20 then
+    elapsedTiles = 0
+    if tilesDirty or state ~= "idle" or next(actionTiles) then refreshVoiceTiles() end
   end
 end)
 
@@ -655,14 +738,13 @@ SlashCmdList.FOREVERVOICE = function(msg)
   elseif msg == "hotbaroff" then
     ForeverVoiceDB.hotbarEnabled = false
     updateHotbarMarker()
+    applyVisualState()
     chatNotice("Hotbar marker hidden. Disable Hotbar mode in the helper to restore direct control.")
   elseif msg == "show" or msg == "move" then
     preview = true
-    state = "idle"
     applyVisualState()
   elseif msg == "hide" then
     preview = false
-    state = "idle"
     applyVisualState()
   elseif msg == "reset" then
     icon:ClearAllPoints()

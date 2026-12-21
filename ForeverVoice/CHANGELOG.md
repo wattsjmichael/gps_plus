@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4 — Recording on the action bar (Beta)
+
+- Voice button turns red with REC and channel while recording, amber while transcribing; normal icon returns on idle.
+- Hide separate floating recording HUD in voice-button mode; retain it for legacy and explicit idle preview.
+- Discover standard action buttons and compatible secure third-party action buttons (including ConsolePort-style resolved action attributes); preallocate non-interactive visual layers outside combat. Never modify macro, action, bindings or original icon.
+- Preserve existing hotbar placement, preferences and keybindings. Live Windows/WoW and ConsolePort validation pending.
+
 ## 0.4.3 — Drag-and-drop voice button (Beta)
 
 - Recommended Action bar microphone option in Windows Setup with an explicit enable/install action and local screen-reading disclosure. Preserve saved mode if present.
