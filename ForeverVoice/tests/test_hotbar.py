@@ -69,6 +69,17 @@ class HotbarTests(unittest.TestCase):
             watcher.tick()
         app.on_hotbar_press.assert_called_once()
 
+    def test_voice_button_ui_contract(self):
+        lua = (Path(__file__).resolve().parents[1] / "addon" / "ForeverVoice" / "ForeverVoice.lua").read_text(encoding="utf-8")
+        self.assertIn('button:SetScript("OnDragStart", pickupHotbarMacro)', lua)
+        self.assertIn('makeVoicePage(welcome)', lua)
+        self.assertIn('makeVoicePage(options)', lua)
+        self.assertIn('Settings.RegisterAddOnCategory(category)', lua)
+        self.assertIn('InterfaceOptions_AddCategory(options)', lua)
+        self.assertIn('if not ForeverVoiceDB.voiceButtonIntroSeen then', lua)
+        self.assertIn('ForeverVoiceDB.voiceButtonIntroSeen = true', lua)
+        self.assertIn('isVoice = body == HOTBAR_BODY', lua)
+
     def test_addon_protocol_matches_helper(self):
         lua = (Path(__file__).resolve().parents[1] / "addon" / "ForeverVoice" / "ForeverVoice.lua").read_text(encoding="utf-8")
         self.assertIn('local HOTBAR_BODY = "/fv voice"', lua)

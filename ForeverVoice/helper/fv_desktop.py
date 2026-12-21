@@ -47,11 +47,11 @@ class Desktop:
         ttk.Label(frame, textvariable=self.addon_status, wraplength=650).pack(anchor="w", pady=(8, 2))
         ttk.Button(frame, text="Install / Repair Addon", command=self.repair).pack(anchor="w")
         self.hotbar = tk.BooleanVar(value=app.hotbar_enabled)
-        ttk.Checkbutton(frame, text="Hotbar mode (disables direct controller Start/Send)",
+        ttk.Checkbutton(frame, text="Voice button (uncheck for legacy direct controller mode)",
                         variable=self.hotbar, command=self.toggle_hotbar).pack(anchor="w", pady=(10, 2))
         self.hotbar_status = tk.StringVar(value=app.hotbar_status)
         ttk.Label(frame, textvariable=self.hotbar_status, wraplength=650).pack(anchor="w")
-        ttk.Label(frame, text="In WoW: /fv hotbar creates the draggable FV StartSend macro.",
+        ttk.Label(frame, text="In WoW: drag the microphone from Options → AddOns → ForeverVoice to your action bar.",
                   wraplength=650).pack(anchor="w")
         self.startup = tk.BooleanVar(value=startup_enabled())
         ttk.Checkbutton(frame, text='Start with Windows', variable=self.startup,
@@ -107,7 +107,7 @@ class Desktop:
     def repair(self):
         setup = Path(os.environ.get("LOCALAPPDATA", "")) / "ForeverVoice" / "ForeverVoiceSetup.exe"
         if not setup.is_file():
-            self.result.set("Setup not found. Run the downloaded v0.4.2 installer.")
+            self.result.set("Setup not found. Run the downloaded v0.4.3 installer.")
             return
         try:
             subprocess.Popen([str(setup), "--repair"], cwd=str(setup.parent))
@@ -130,7 +130,7 @@ class Desktop:
             return
         try:
             self.app.set_hotbar(enabled)
-            self.result.set("Hotbar mode enabled. In WoW, type /fv hotbar." if enabled else "Direct controller mode restored.")
+            self.result.set("Voice button enabled. Drag the microphone onto your WoW action bar." if enabled else "Direct controller mode restored.")
         except Exception as exc:
             self.result.set(str(exc))
         self.hotbar.set(self.app.hotbar_enabled)

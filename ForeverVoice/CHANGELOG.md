@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.3 — Drag-and-drop voice button (Beta)
+
+- Recommended Action bar microphone option in Windows Setup with an explicit enable/install action and local screen-reading disclosure. Preserve saved mode if present.
+- One-time in-game welcome with a draggable voice icon; reopen via Options → AddOns → ForeverVoice. Advanced channel and legacy controller choices remain accessible.
+- Recording and transcription status dots on supported default action buttons plus the existing HUD. Existing macro and bindings are not replaced.
+- Fixed macro icon fallback when the client returns zero as the texture ID.
+- Windows and live-client smoke testing still required.
+
 ## 0.4.2 — Hotbar voice action (Beta)
 
 - Create or drag the FV StartSend action-bar macro from /fv setup or /fv hotbar.

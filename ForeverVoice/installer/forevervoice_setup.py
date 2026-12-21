@@ -13,7 +13,7 @@ import winreg
 
 import sounddevice as sd
 from fv_runtime import set_startup, startup_enabled
-from fv_install import VERSION, DEFAULT_MODEL, MODELS, detect_wow, resolve_wow, running_wow_paths, install_addon, verify_addon, addon_destination, update_settings
+from fv_install import VERSION, DEFAULT_MODEL, MODELS, setup_hotbar_choice, detect_wow, resolve_wow, running_wow_paths, install_addon, verify_addon, addon_destination, update_settings
 
 APP_NAME = "ForeverVoice"
 APP_VERSION = VERSION
@@ -233,8 +233,8 @@ class SetupApp:
         self.repair_mode = repair
         self.root = tk.Tk()
         self.root.title("ForeverVoice Setup")
-        self.root.geometry("720x650")
-        self.root.minsize(680, 620)
+        self.root.geometry("760x740")
+        self.root.minsize(720, 690)
         self.root.resizable(False, True)
 
         self.wow_path = tk.StringVar(value=str(find_wow() or ""))
@@ -242,11 +242,12 @@ class SetupApp:
         self.launch_now = tk.BooleanVar(value=True)
         self.devices = [(None, "Windows default microphone")] + input_devices()
         self.model = tk.StringVar(value=load_config().get("model") or DEFAULT_MODEL)
+        self.hotbar = tk.BooleanVar(value=setup_hotbar_choice(load_config()))
 
         self._build_ui()
 
     def _build_ui(self):
-        frame = ttk.Frame(self.root, padding=24)
+        frame = ttk.Frame(self.root, padding=16)
         frame.pack(fill="both", expand=True)
 
         ttk.Label(frame, text="ForeverVoice", font=("Segoe UI", 22, "bold")).pack(anchor="w")
@@ -254,25 +255,25 @@ class SetupApp:
             frame,
             text="Controller-first local speech-to-text for WoW Forever",
             font=("Segoe UI", 10),
-        ).pack(anchor="w", pady=(0, 20))
+        ).pack(anchor="w", pady=(0, 12))
 
         wow = find_wow()
         wow_text = "Detected client — confirm this is WoW Forever" if wow else "Select the WoW Forever client; launch the game to auto-detect it."
         ttk.Label(frame, text=wow_text, font=("Segoe UI", 11, "bold")).pack(anchor="w")
 
         path_row = ttk.Frame(frame)
-        path_row.pack(fill="x", pady=(6, 16))
+        path_row.pack(fill="x", pady=(4, 8))
         ttk.Entry(path_row, textvariable=self.wow_path, width=64).pack(side="left", fill="x", expand=True)
         ttk.Button(path_row, text="Browse…", command=self.browse_wow).pack(side="left", padx=(8, 0))
         ttk.Button(frame, text="Detect again", command=self.redetect).pack(anchor="w")
 
         controller_text = "✓ Xbox/XInput controller detected" if controller_detected() else "⚠ No XInput controller detected yet"
-        ttk.Label(frame, text=controller_text, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 18))
+        ttk.Label(frame, text=controller_text, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
 
         ttk.Label(frame, text="Microphone", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         values = [f"{idx}: {name}" for idx, name in self.devices]
         self.mic_combo = ttk.Combobox(frame, values=values, state="readonly", width=76)
-        self.mic_combo.pack(anchor="w", fill="x", pady=(6, 18))
+        self.mic_combo.pack(anchor="w", fill="x", pady=(4, 8))
 
         saved_input = load_config().get("input_device")
         selected = 0
@@ -289,10 +290,21 @@ class SetupApp:
         ttk.Label(frame, text="Whisper model").pack(anchor="w")
         ttk.Combobox(frame, textvariable=self.model, values=MODELS, state="readonly").pack(fill="x", pady=(4, 12))
 
+        ttk.Label(frame, text="Voice control", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        ttk.Radiobutton(frame, text="Action bar microphone (recommended)", variable=self.hotbar,
+                        value=True, command=self.update_install_label).pack(anchor="w")
+        ttk.Label(frame, text="Enable local reading of a small visible marker in foreground WoW; "
+                              "no images are saved or uploaded. Windowed/borderless SDR required. "
+                              "The old direct Start/Send binding is disabled.",
+                  wraplength=680).pack(anchor="w", pady=(0, 4))
+        ttk.Radiobutton(frame, text="Legacy direct controller binding (no screen reading)",
+                        variable=self.hotbar, value=False,
+                        command=self.update_install_label).pack(anchor="w", pady=(0, 8))
+
         ttk.Checkbutton(frame, text="Start ForeverVoice automatically with Windows", variable=self.autostart).pack(anchor="w")
         ttk.Checkbutton(frame, text="Start ForeverVoice Helper after setup", variable=self.launch_now).pack(anchor="w", pady=(4, 0))
 
-        ttk.Separator(frame).pack(fill="x", pady=20)
+        ttk.Separator(frame).pack(fill="x", pady=12)
 
         ttk.Label(
             frame,
@@ -321,8 +333,13 @@ class SetupApp:
             ).pack(side="left", ipadx=10, ipady=5)
 
         ttk.Button(buttons, text="Repair addon only", command=self.repair_addon).pack(side="right", padx=8)
-        self.install_button = ttk.Button(buttons, text="Install / Update & Finish", command=self.install)
+        self.install_button = ttk.Button(buttons, text="Install / Update", command=self.install)
         self.install_button.pack(side="right", ipadx=16, ipady=5)
+        self.update_install_label()
+
+    def update_install_label(self):
+        self.install_button.configure(text="Install / Update + Enable Voice Button" if self.hotbar.get()
+                                      else "Install / Update (Legacy)")
 
     def redetect(self):
         found = find_wow()
@@ -428,6 +445,7 @@ class SetupApp:
                     "input_device": mic_index,
                     "wow_dir": str(wow),
                     "model": self.model.get() or DEFAULT_MODEL,
+                    "hotbar_enabled": bool(self.hotbar.get()),
                 }
             )
 
@@ -452,8 +470,12 @@ class SetupApp:
                 f"ForeverVoice helper and addon verified.\nAddon location: {addon_dest}\n\n"
                 "You can remove it later from Windows Settings → Apps → Installed apps, "
                 "or by reopening ForeverVoice Setup.\n\n"
-                "Start WoW Forever, type /reload, then type /fv setup "
-                "to choose your controller button and channel slots.",
+                + ("Start or reload WoW Forever. Drag the microphone from the ForeverVoice "
+                   "window onto your action bar. Press once to record, again to send. "
+                   "If the window is closed, open Options → AddOns → ForeverVoice."
+                   if self.hotbar.get() else
+                   "Start or reload WoW Forever. Open Options → AddOns → ForeverVoice "
+                   "for the legacy controller and channel settings."),
             )
             self.root.destroy()
         except Exception as exc:

@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'Publish v0.4.2 beta after successful tests and build (main only)'
+        description: 'Publish v0.4.3 beta after successful tests and build (main only)'
         type: boolean
         default: false
   push:
     tags:
-      - "forevervoice-v0.4.2"
+      - "forevervoice-v0.4.3"
 
 permissions:
   contents: write
@@ -45,22 +45,22 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ForeverVoiceSetup-v0.4.2
+          name: ForeverVoiceSetup-v0.4.3
           if-no-files-found: error
           path: |
-            ForeverVoice/release/ForeverVoiceSetup-v0.4.2.exe
-            ForeverVoice/release/ForeverVoiceSetup-v0.4.2-SHA256.txt
+            ForeverVoice/release/ForeverVoiceSetup-v0.4.3.exe
+            ForeverVoice/release/ForeverVoiceSetup-v0.4.3-SHA256.txt
 
       - name: Publish GitHub release
-        if: github.ref == 'refs/tags/forevervoice-v0.4.2' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+        if: github.ref == 'refs/tags/forevervoice-v0.4.3' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: forevervoice-v0.4.2
+          tag_name: forevervoice-v0.4.3
           target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
-          name: ForeverVoice v0.4.2 Beta
+          name: ForeverVoice v0.4.3 Beta
           prerelease: true
           body_path: ForeverVoice/CHANGELOG.md
           files: |
-            ForeverVoice/release/ForeverVoiceSetup-v0.4.2.exe
-            ForeverVoice/release/ForeverVoiceSetup-v0.4.2-SHA256.txt
+            ForeverVoice/release/ForeverVoiceSetup-v0.4.3.exe
+            ForeverVoice/release/ForeverVoiceSetup-v0.4.3-SHA256.txt

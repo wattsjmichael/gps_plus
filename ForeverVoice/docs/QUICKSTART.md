@@ -1,57 +1,9 @@
-# ForeverVoice — 2-minute setup
+# ForeverVoice — quick start
 
-## 1. Run ForeverVoice Setup
+1. Download and run `ForeverVoiceSetup-v0.4.3.exe` from GitHub Releases.
+2. Choose the recommended Action bar microphone option and click Install / Update + Enable Voice Button. This allows local reading of a tiny visible marker in foreground WoW (no images saved or uploaded). Choose Legacy to avoid screen reading.
+3. Start WoW or reload the UI if it is already running. Drag the microphone from the ForeverVoice window to a free action-bar slot. Reopen via Options > AddOns > ForeverVoice.
+4. Bind the action-bar slot as usual. Press once to record, again to transcribe and send. Use windowed/borderless SDR and wait for Whisper to finish loading. No separate voice-related slash commands or helper toggles are necessary.
+5. Optional: Controller & channel settings lets you configure modifier+D-pad channel selection and the legacy direct controller binding. Save + Reload applies these advanced changes.
 
-Download and double-click:
-
-`ForeverVoiceSetup-v0.3.1.exe`
-
-The setup app automatically:
-
-- finds WoW Forever
-- detects an Xbox/XInput controller
-- lets you choose your microphone
-- installs the WoW addon
-- installs ForeverVoice Helper under your Windows profile
-- enables Windows autostart
-- starts the helper
-
-No Python, PowerShell, or manual addon copying is required.
-
-## 2. Configure it in WoW
-
-Start WoW Forever and type:
-
-`/reload`
-
-Then:
-
-`/fv setup`
-
-Choose your Start / Send button, Channel Select modifier, and four channel slots.
-
-Recommended layout:
-
-- LT + Up → General
-- LT + Right → Trade
-- LT + Down → Reply to last whisper
-- LT + Left → Party
-
-## 3. Talk
-
-Press Start / Send once to begin recording.
-
-While recording, hold the Channel Select modifier and press a D-pad direction. Press Start / Send again to transcribe and send.
-
-ForeverVoice temporarily suppresses normal D-pad gameplay bindings while recording so choosing a channel does not fire an ability.
-
-Speech transcription runs locally on your PC.
-
-
-## Uninstall
-
-Open **Windows Settings → Apps → Installed apps**, find **ForeverVoice**, and choose **Uninstall**.
-
-You can also reopen ForeverVoice Setup and click **Uninstall ForeverVoice**.
-
-The uninstaller removes the local helper, microphone/config settings, Windows Startup entry, and the WoW addon.
+Speech transcription is local on your Windows PC. The helper runs in the tray. To uninstall, use Windows Settings > Apps > Installed apps > ForeverVoice.
