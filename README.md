@@ -13,7 +13,7 @@ https://github.com/wattsjmichael/gps_plus/releases
 
 Download:
 
-`ForeverVoiceSetup-v0.4.3.exe`
+`ForeverVoiceSetup-v0.4.4.exe`
 
 Run it once. The setup app:
 
@@ -61,7 +61,7 @@ Speech-to-text runs locally on your PC using Whisper.
 
 ForeverVoice does not send your microphone audio to a hosted transcription service.
 
-## v0.4.3 desktop helper
+## v0.4.4 desktop helper
 
 The helper starts silently, provides a system tray icon and standalone diagnostics, and prevents duplicate instances. Open its window to check microphone, Whisper, controller, and WoW status. **Test Microphone** transcribes a three-second recording locally without sending game input. Use the tray to open diagnostics, toggle Windows startup, or exit.
 
@@ -124,12 +124,12 @@ Known-good controller snapshot:
 
 ## Status
 
-ForeverVoice v0.4.3 is a beta. Windows packaging is automated; physical microphone, controller, sign-in startup, and in-game smoke testing remain necessary.
+ForeverVoice v0.4.4 is a beta. Windows packaging is automated; physical microphone, controller, sign-in startup, and in-game smoke testing remain necessary.
 
-### v0.4.3 settings
+### v0.4.4 settings
 
 Choose a Whisper model (small.en by default), microphone, and Apply & Save in the helper. Model download/loading is shown in diagnostics. Use Install / Repair Addon to validate the client and repair missing addon files.
 
 ### Hotbar mode
 
-Choose Action bar microphone in Setup and click Install / Update + Enable Voice Button. Start or reload WoW and drag the microphone from the welcome window (or Options → AddOns → ForeverVoice) onto your action bar. Press once to record, again to send. No extra helper toggle or voice slash command is needed. The bridge processes a small visible marker locally in foreground WoW and never saves images. Direct controller Start/Send is disabled in this mode; legacy mode remains available.
+Choose Action bar microphone in Setup and click Install / Update + Enable Voice Button. Start or reload WoW and drag the microphone from the welcome window (or Options → AddOns → ForeverVoice) onto your action bar. Press once to record (the button turns red), again to send (amber while transcribing). The separate floating HUD is hidden in voice-button mode. No extra helper toggle or voice slash command is needed. The bridge processes a small visible marker locally in foreground WoW and never saves images. Direct controller Start/Send is disabled in this mode; legacy mode remains available.

@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-VERSION = "0.4.3"
+VERSION = "0.4.4"
 MODELS = ("tiny.en", "base.en", "small.en", "medium.en")
 DEFAULT_MODEL = "small.en"
 WOW_EXES = ("Wow.exe", "WowClassic.exe", "WowClassicB.exe", "WowB.exe", "Wow-64.exe")
