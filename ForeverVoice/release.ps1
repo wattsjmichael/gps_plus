@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
-$Version = "0.4.5"
+$Version = "0.4.6"
 $ReleaseRoot = Join-Path $Root "release"
 $SetupSource = Join-Path $Root "installer\dist\ForeverVoiceSetup.exe"
 $SetupRelease = Join-Path $ReleaseRoot ("ForeverVoiceSetup-v" + $Version + ".exe")

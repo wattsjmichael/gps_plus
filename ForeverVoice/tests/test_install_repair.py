@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
 from fv_install import (VERSION, selected_model, setup_hotbar_choice, update_settings, read_settings,
-                        resolve_wow, detect_wow, install_addon, verify_addon)
+                        resolve_wow, detect_wow, install_addon, verify_addon, replace_executable)
 import fv_install
 
 
@@ -26,6 +26,35 @@ class InstallTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_locked_executable_retries_and_replaces(self):
+        src, dest = self.root / "new.exe", self.root / "old.exe"
+        src.write_bytes(b"new")
+        dest.write_bytes(b"old")
+        original = fv_install.os.replace
+        lock = OSError("sharing violation"); lock.winerror = 32
+        calls = []
+        def replace(stage, target):
+            calls.append(target)
+            if len(calls) == 1:
+                raise lock
+            original(stage, target)
+        with patch.object(fv_install.os, "replace", side_effect=replace):
+            replace_executable(src, dest, attempts=2, delay=0)
+        self.assertEqual(dest.read_bytes(), b"new")
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(list(self.root.glob(".fv-update-*")))
+
+    def test_locked_executable_preserves_original_after_timeout(self):
+        src, dest = self.root / "new.exe", self.root / "old.exe"
+        src.write_bytes(b"new")
+        dest.write_bytes(b"old")
+        lock = OSError("sharing violation"); lock.winerror = 32
+        with patch.object(fv_install.os, "replace", side_effect=lock):
+            with self.assertRaisesRegex(RuntimeError, "old.exe"):
+                replace_executable(src, dest, attempts=2, delay=0)
+        self.assertEqual(dest.read_bytes(), b"old")
+        self.assertFalse(list(self.root.glob(".fv-update-*")))
 
     def test_fresh_defaults_and_preserved_config(self):
         self.assertEqual(selected_model({}), "small.en")

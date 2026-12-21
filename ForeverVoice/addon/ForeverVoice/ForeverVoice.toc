@@ -2,7 +2,7 @@
 ## Title: ForeverVoice
 ## Notes: Controller-first local speech-to-text chat for WoW Forever
 ## Author: Michael Watts
-## Version: 0.4.5
+## Version: 0.4.6
 ## SavedVariables: ForeverVoiceDB
 
 ForeverVoice.lua

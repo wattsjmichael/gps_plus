@@ -67,7 +67,6 @@ function CreateFrame()
     SetSize=function() end, SetPoint=function() end, EnableKeyboard=function() end,
     SetPropagateKeyboardInput=function() end, Show=function() end}
 end
-local HOTBAR_BODY = "/fv voice"
 function IsControlKeyDown() return true end
 function IsAltKeyDown() return true end
 function IsShiftKeyDown() return true end
@@ -116,6 +115,6 @@ bridge.OnKeyDown(bridge, "F7")
 assert(state == "recording" and overrideCount == 4 and icon.visible)
 print("Action tile regression checks passed")
 ]]
-assert(load(mock .. section("local refreshVoiceTiles", "-- Explicit action-bar macro") ..
+assert(load(mock .. section("local HOTBAR_MACRO", "local hotbarSequence") .. section("local refreshVoiceTiles", "-- Explicit action-bar macro") ..
   section("-- Recording-only D-pad suppression", "-- Smart channel choices") ..
   section("-- Voice tile rendering:", "local controllerCapture =") .. checks))()

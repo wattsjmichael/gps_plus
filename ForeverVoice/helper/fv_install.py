@@ -4,8 +4,9 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import time
 
-VERSION = "0.4.5"
+VERSION = "0.4.6"
 MODELS = ("tiny.en", "base.en", "small.en", "medium.en")
 DEFAULT_MODEL = "small.en"
 WOW_EXES = ("Wow.exe", "WowClassic.exe", "WowClassicB.exe", "WowB.exe", "Wow-64.exe")
@@ -47,6 +48,31 @@ def update_settings(path, **updates):
     finally:
         temp.unlink(missing_ok=True)
     return data
+
+
+def replace_executable(source, destination, attempts=20, delay=0.5):
+    """Stage an executable and retry transient Windows lock errors without truncating the old file."""
+    source, destination = Path(source), Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(prefix=".fv-update-", suffix=".exe", dir=destination.parent, delete=False) as handle:
+        stage = Path(handle.name)
+    try:
+        shutil.copy2(source, stage)
+        if stage.stat().st_size != source.stat().st_size:
+            raise RuntimeError(f"Staging failed: {source}")
+        for attempt in range(attempts):
+            try:
+                os.replace(stage, destination)
+                return
+            except OSError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33):
+                    raise
+                if attempt == attempts - 1:
+                    raise RuntimeError(f"Could not replace {destination.name}: Windows still has it locked. "
+                                       "Close ForeverVoice Helper and other Setup windows, then retry.") from exc
+                time.sleep(delay)
+    finally:
+        stage.unlink(missing_ok=True)
 
 
 def is_client(path):

@@ -13,7 +13,7 @@ import winreg
 
 import sounddevice as sd
 from fv_runtime import set_startup, startup_enabled
-from fv_install import VERSION, DEFAULT_MODEL, MODELS, setup_hotbar_choice, detect_wow, resolve_wow, running_wow_paths, install_addon, verify_addon, addon_destination, update_settings
+from fv_install import VERSION, DEFAULT_MODEL, MODELS, setup_hotbar_choice, detect_wow, resolve_wow, running_wow_paths, install_addon, verify_addon, addon_destination, update_settings, replace_executable
 
 APP_NAME = "ForeverVoice"
 APP_VERSION = VERSION
@@ -160,7 +160,7 @@ def unregister_uninstaller() -> None:
 
 def stop_helper() -> None:
     subprocess.run(
-        ["taskkill", "/IM", "ForeverVoiceHelper.exe", "/F"],
+        ["taskkill", "/IM", "ForeverVoiceHelper.exe", "/T", "/F"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -419,9 +419,6 @@ class SetupApp:
             if not addon_source.exists() or not helper_source.exists():
                 raise RuntimeError("The setup payload is incomplete. Re-download ForeverVoice Setup.")
 
-            self.set_status("Installing WoW addon…")
-            addon_dest = install_addon(addon_source, wow)
-
             self.set_status("Installing ForeverVoice Helper…")
             target_dir = app_dir()
             target_dir.mkdir(parents=True, exist_ok=True)
@@ -429,15 +426,19 @@ class SetupApp:
             setup_dest = installed_setup_path()
 
             stop_helper()
-            shutil.copy2(helper_source, helper_dest)
+            self.set_status("Waiting for Windows to release the old helper…")
+            replace_executable(helper_source, helper_dest)
 
             self.set_status("Installing Windows uninstaller…")
             current_exe = Path(sys.executable).resolve()
             if getattr(sys, "frozen", False):
                 if current_exe != setup_dest.resolve():
-                    shutil.copy2(current_exe, setup_dest)
+                    replace_executable(current_exe, setup_dest)
             else:
                 raise RuntimeError("Public setup must be run from the built ForeverVoiceSetup.exe.")
+
+            self.set_status("Installing WoW addon…")
+            addon_dest = install_addon(addon_source, wow)
 
             self.set_status("Saving settings…")
             save_config(
