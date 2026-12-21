@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import time
 
-VERSION = "0.4.6"
+VERSION = "0.4.7"
 MODELS = ("tiny.en", "base.en", "small.en", "medium.en")
 DEFAULT_MODEL = "small.en"
 WOW_EXES = ("Wow.exe", "WowClassic.exe", "WowClassicB.exe", "WowB.exe", "Wow-64.exe")

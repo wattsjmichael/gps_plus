@@ -68,7 +68,8 @@ function CreateFrame()
     SetPropagateKeyboardInput=function() end, Show=function() end}
 end
 function IsControlKeyDown() return true end
-function IsAltKeyDown() return true end
+local altHeld = false
+function IsAltKeyDown() return altHeld end
 function IsShiftKeyDown() return true end
 local overrideCount = 0
 function ClearOverrideBindings() end
@@ -107,9 +108,11 @@ assert(icon.visible and not stock.tint.visible and not custom.tint.visible)
 ForeverVoiceDB.hotbarEnabled = true
 bridge.OnKeyDown(bridge, "F7")
 assert(state == "recording" and channel == "party" and overrideCount == 0 and not icon.visible)
-bridge.OnKeyDown(bridge, "F4")
+bridge.OnKeyDown(bridge, "UP")
 assert(state == "idle" and channel == "guild" and ForeverVoiceDB.voiceChannel == "guild")
 assert(stock.badge.visible and stock.badge.text == "G" and not stock.tint.visible)
+altHeld = true; bridge.OnKeyDown(bridge, "F7"); assert(state == "idle" and channel == "guild")
+altHeld = false; bridge.OnKeyDown(bridge, "F4"); assert(state == "idle" and channel == "guild")
 ForeverVoiceDB.hotbarEnabled = false
 bridge.OnKeyDown(bridge, "F7")
 assert(state == "recording" and overrideCount == 4 and icon.visible)

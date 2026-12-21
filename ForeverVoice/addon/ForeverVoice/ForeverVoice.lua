@@ -356,7 +356,7 @@ bridge:SetPropagateKeyboardInput(true)
 bridge:Show()
 
 bridge:SetScript("OnKeyDown", function(_, key)
-  if not (IsControlKeyDown() and IsAltKeyDown() and IsShiftKeyDown()) then return end
+  if not (IsControlKeyDown() and IsShiftKeyDown()) or IsAltKeyDown() then return end
 
   if key == "F5" then state, channel = "recording", "general"
   elseif key == "F6" then state, channel = "recording", "trade"
@@ -372,9 +372,9 @@ bridge:SetScript("OnKeyDown", function(_, key)
   elseif key == "F1" then state, channel = "idle", "general"
   elseif key == "F2" then state, channel = "idle", "trade"
   elseif key == "F3" then state, channel = "idle", "party"
-  elseif key == "F4" then state, channel = "idle", "guild"
+  elseif key == "UP" then state, channel = "idle", "guild"
   elseif key == "INSERT" then state, channel = "idle", "say"
-  elseif key == "DELETE" then state, channel = "idle", "reply"
+  elseif key == "DOWN" then state, channel = "idle", "reply"
   elseif key == "PAGEUP" then state, channel = "idle", "raid"
   elseif key == "LEFT" then state, channel = "idle", "instance"
   elseif key == "RIGHT" then state, channel = "idle", "custom"

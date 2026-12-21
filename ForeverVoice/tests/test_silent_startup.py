@@ -18,7 +18,7 @@ for name in ('numpy', 'sounddevice', 'faster_whisper', 'pynput', 'pynput.keyboar
 sys.modules['faster_whisper'].WhisperModel = Mock()
 sys.modules['pynput.keyboard'].Controller = Mock()
 sys.modules['pynput.keyboard'].Key = types.SimpleNamespace(**{
-    name: name for name in ['f1','f2','f3','f4','insert','delete','page_up','left','right','f5','f6','f7','f8','f9','f10','f11','f12','home','end',
+    name: name for name in ['f1','f2','f3','f4','insert','delete','page_up','left','right','up','down','f5','f6','f7','f8','f9','f10','f11','f12','home','end',
                             'page_down','ctrl','alt','shift','enter']})
 import forevervoice as fv
 
@@ -55,7 +55,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(instance.request.exists())
 
     def make_app(self, config=None):
-        with patch.object(fv, 'load_local_config', return_value=config or {}):
+        with patch.object(fv, 'load_local_config', return_value=config or {}), patch.object(fv, 'Controller', return_value=Mock()):
             return fv.App(types.SimpleNamespace(input_device=None, model='base', wow_dir='/missing', any_app=False))
 
     def test_test_microphone_never_sends_keys(self):
@@ -247,8 +247,43 @@ class LifecycleTests(unittest.TestCase):
         app = self.make_app({"hotbar_enabled": True})
         with patch.object(fv, "wow_frontmost", return_value=True), patch.object(fv.time, "sleep"):
             app.bridge_signal("idle", "guild")
-        app.keyboard.press.assert_any_call(fv.Key.f4)
+        app.keyboard.press.assert_any_call(fv.Key.up)
         self.assertNotIn(unittest.mock.call(fv.Key.f8), app.keyboard.press.call_args_list)
+
+    def test_bridge_never_emits_os_close_or_secure_attention_shortcuts(self):
+        app = self.make_app({"hotbar_enabled": True})
+        channels = ("general", "trade", "party", "guild", "say", "reply", "raid", "instance", "channel:3")
+        with patch.object(fv, "wow_frontmost", return_value=True), patch.object(fv.time, "sleep"):
+            for channel in channels:
+                app.bridge_signal("recording", channel)
+                app.bridge_signal("idle", channel)
+            app.bridge_signal("transcribing")
+            app.bridge_signal("idle")
+        pressed = [call.args[0] for call in app.keyboard.press.call_args_list]
+        self.assertNotIn(fv.Key.alt, pressed)
+        self.assertNotIn(fv.Key.f4, pressed)
+        self.assertNotIn(fv.Key.delete, pressed)
+        self.assertIn(fv.Key.up, pressed)
+        self.assertIn(fv.Key.down, pressed)
+        self.assertCountEqual(pressed, [call.args[0] for call in app.keyboard.release.call_args_list])
+
+    def test_bridge_focus_change_and_exception_release_modifiers(self):
+        app = self.make_app({"hotbar_enabled": True})
+        with patch.object(fv, "wow_frontmost", side_effect=[True, False]), patch.object(fv.time, "sleep"):
+            app.bridge_signal("idle", "guild")
+        self.assertEqual([call.args[0] for call in app.keyboard.press.call_args_list], [fv.Key.ctrl, fv.Key.shift])
+        self.assertEqual([call.args[0] for call in app.keyboard.release.call_args_list], [fv.Key.shift, fv.Key.ctrl])
+        app.keyboard.reset_mock()
+        app.keyboard.press.side_effect = [None, None, RuntimeError("key failed")]
+        with patch.object(fv, "wow_frontmost", return_value=True), patch.object(fv.time, "sleep"):
+            app.bridge_signal("idle", "guild")
+        self.assertEqual([call.args[0] for call in app.keyboard.release.call_args_list], [fv.Key.up, fv.Key.shift, fv.Key.ctrl])
+
+    def test_legacy_bridge_never_emits_outside_wow(self):
+        app = self.make_app()
+        with patch.object(fv, "wow_frontmost", return_value=False):
+            app.bridge_signal("recording", "general")
+        app.keyboard.press.assert_not_called()
 
     def test_shutdown_prevents_transcript_delivery(self):
         app = self.make_app(); app.stopping.set(); app.model = Mock()
