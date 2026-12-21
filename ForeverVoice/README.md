@@ -6,7 +6,7 @@ Controller-first local speech-to-text chat for WoW Forever.
 
 Public users should download and run:
 
-`ForeverVoiceSetup-v0.4.2.exe`
+`ForeverVoiceSetup-v0.4.3.exe`
 
 The Setup app:
 
@@ -23,9 +23,7 @@ The WoW addon itself cannot install or launch Windows software, so the Setup EXE
 
 ## In-game setup
 
-Type:
-
-`/fv setup`
+Choose Action bar microphone during Windows Setup, then start or reload WoW. Drag the microphone from the welcome window onto a free action-bar slot. Open Options → AddOns → ForeverVoice to bring the icon back, or select Controller & channel settings for advanced controls.
 
 The four D-pad directions are configurable channel slots. Supported destinations include General, Trade, Say, Party, Guild, Raid, Instance, Reply to Last Whisper, numbered channels, and Off.
 
@@ -45,8 +43,8 @@ Prepare the versioned release artifact and SHA256:
 
 Output:
 
-- `release/ForeverVoiceSetup-v0.4.2.exe`
-- `release/ForeverVoiceSetup-v0.4.2-SHA256.txt`
+- `release/ForeverVoiceSetup-v0.4.3.exe`
+- `release/ForeverVoiceSetup-v0.4.3-SHA256.txt`
 
 The legacy `install.ps1` and `run-helper.ps1` scripts remain available for development only.
 
@@ -69,7 +67,7 @@ You can also reopen `ForeverVoiceSetup.exe` and click **Uninstall ForeverVoice**
 
 Uninstall removes the helper, saved microphone settings, Windows Startup entry, and the WoW addon folder.
 
-## v0.4.2 desktop helper (beta)
+## v0.4.3 desktop helper (beta)
 
 Open the helper to view standalone diagnostics, even with WoW closed. Closing the
 window keeps the helper in the tray. Use tray **Open**, **Start with Windows**, or
@@ -87,18 +85,18 @@ work to finish. No separate Whisper daemon or unrelated Python process is killed
 
 Validation and Windows smoke-test steps: [docs/V0.4.0-VALIDATION.md](docs/V0.4.0-VALIDATION.md).
 
-### v0.4.2 settings and addon repair
+### v0.4.3 settings and addon repair
 
 Open diagnostics, choose tiny.en, base.en, small.en or medium.en and a microphone, then Apply & Save. The first model download requires internet; status shows cache checking, downloading, loading and ready (not a byte percentage). Settings are applied only after a successful load and retained across restarts. The default is small.en when no model was saved.
 
 If the addon is missing, open Install / Repair Addon. Launch WoW first to help detection, or browse to its actual client folder containing the WoW executable. Verify the displayed destination and use Repair addon only. Restart the helper if the path changed and /reload in game. SavedVariables remain untouched.
 
-## Hotbar mode (v0.4.2 beta)
+## Voice button (v0.4.3 beta)
 
-1. Open the Windows helper and enable Hotbar mode. Review the consent prompt: it reads a visible color marker in foreground WoW, in memory, with no image files or upload.
-2. In WoW, out of combat, type /fv hotbar or open /fv setup and drag/pick up the voice macro. Drop FV StartSend on any action-bar slot. You can also create a macro with the body /fv voice and place it yourself, after /fv hotbar enables the marker.
-3. Use the normal action-bar controls to activate it once to record and again to transcribe/send. Modifier+D-pad channel choices still work while recording. The raw controller Start/Send button no longer starts or sends in Hotbar mode.
-4. Use windowed or borderless SDR mode and leave the small top-left signal unobstructed. Wait until the helper sees the marker. After reload or foreground changes, the first valid frame is a baseline rather than a press.
-5. To restore direct control, uncheck Hotbar mode in the helper and type /fv hotbaroff in game to hide the marker.
+1. Run Setup and choose the recommended **Action bar microphone** option. The Install / Update + Enable Voice Button action authorizes local visual-marker detection; select Legacy if you do not want it.
+2. Start or reload WoW. The ForeverVoice window opens once; drag its microphone onto any free action-bar slot outside combat. Reopen through Options → AddOns → ForeverVoice. No voice-related slash command or helper toggle is required.
+3. Press your action-bar button once to record, again to transcribe/send. The status HUD (and standard action-bar dot, when supported) displays red for recording and amber for transcription. Modifier+D-pad channel choices still work while recording. Bind the slot normally in WoW or your controller addon.
+4. Use windowed or borderless SDR, leave the small top-left signal visible, and wait until Whisper is ready. First valid marker after focus/reload establishes a baseline.
+5. Legacy direct control is available in Setup or helper diagnostics. Existing explicit mode, model, microphone, macro and keybindings are preserved; choose Action bar microphone during upgrade to change modes. /fv hotbaroff hides the marker if returning to legacy.
 
 The external helper and simulated chat input have not been approved by Blizzard; confirm game rules before using or distributing. Do not use the addon/helper for gameplay automation.

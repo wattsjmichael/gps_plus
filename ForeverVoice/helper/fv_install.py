@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-VERSION = "0.4.2"
+VERSION = "0.4.3"
 MODELS = ("tiny.en", "base.en", "small.en", "medium.en")
 DEFAULT_MODEL = "small.en"
 WOW_EXES = ("Wow.exe", "WowClassic.exe", "WowClassicB.exe", "WowB.exe", "Wow-64.exe")
@@ -16,6 +16,13 @@ def selected_model(config, override=None):
     if override:
         return override
     return config.get("model") or DEFAULT_MODEL
+
+
+def setup_hotbar_choice(config):
+    """Recommend hotbar for new/older configs; honor an explicit saved choice.
+    This only selects the installer option, never authorizes screen capture itself.
+    """
+    return config.get("hotbar_enabled") is not False
 
 
 def read_settings(path):

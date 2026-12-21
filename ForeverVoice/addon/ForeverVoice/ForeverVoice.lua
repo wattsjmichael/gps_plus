@@ -156,7 +156,7 @@ local function applyVisualState()
 end
 
 -- Explicit action-bar macro -> helper visual signal. No external API calls.
--- Visible, small, non-interactive marker; enabled only by /fv hotbar.
+-- Visible, small, non-interactive marker; enabled when the voice action is picked up.
 local HOTBAR_MACRO = "FV StartSend"
 local HOTBAR_BODY = "/fv voice"
 local hotbarSequence = 0
@@ -223,8 +223,9 @@ local function pickupHotbarMacro()
       return
     end
   else
-    local textureID = icon.mic.GetTextureFileID and icon.mic:GetTextureFileID()
-    local ok, result = pcall(CreateMacro, HOTBAR_MACRO, tonumber(textureID) or 134400, HOTBAR_BODY, false)
+    local textureID = tonumber(icon.mic.GetTextureFileID and icon.mic:GetTextureFileID())
+    if not textureID or textureID <= 0 then textureID = 134400 end
+    local ok, result = pcall(CreateMacro, HOTBAR_MACRO, textureID, HOTBAR_BODY, false)
     if not ok or not result or result == 0 then
       chatNotice("Could not create a macro. Free a macro slot or create one manually with /fv voice.")
       ForeverVoiceDB.hotbarEnabled = true
@@ -237,7 +238,7 @@ local function pickupHotbarMacro()
   updateHotbarMarker()
   local ok = pcall(PickupMacro, index)
   if ok then
-    chatNotice("Drop FV StartSend on any action bar slot. Enable Hotbar mode in the Windows helper.")
+    chatNotice("Drop the voice button on any action bar slot.")
   else
     chatNotice("Open /macro and drag FV StartSend to a slot.")
   end
@@ -245,7 +246,7 @@ end
 
 local function hotbarPress()
   if not ForeverVoiceDB.hotbarEnabled then
-    chatNotice("Enable the marker with /fv hotbar and enable Hotbar mode in the helper.")
+    chatNotice("Drag the microphone from Options > AddOns > ForeverVoice to enable the voice button.")
     return
   end
   if hotbarSequence == 1 then return end
@@ -414,7 +415,7 @@ setup.title:SetText("ForeverVoice Setup")
 setup.help = setup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 setup.help:SetPoint("TOP", setup.title, "BOTTOM", 0, -7)
 setup.help:SetWidth(500)
-setup.help:SetText("Choose direct Start/Send or drag the hotbar macro below. Channel choices are saved for the helper with Save + Reload.")
+setup.help:SetText("Legacy controller binding and recording channel shortcuts. Save + Reload applies changes.")
 
 local function label(text, x, y, template)
   local fs = setup:CreateFontString(nil, "OVERLAY", template or "GameFontNormal")
@@ -424,7 +425,7 @@ local function label(text, x, y, template)
 end
 
 label("1. Controller", 28, -78, "GameFontNormalLarge")
-label("Voice Start / Send", 42, -112)
+label("Legacy Voice Start / Send", 42, -112)
 label("Channel Select modifier", 42, -148)
 
 local function makeCaptureButton(dbKey, y)
@@ -479,7 +480,7 @@ end
 local hotbarButton = CreateFrame("Button", nil, setup, "UIPanelButtonTemplate")
 hotbarButton:SetSize(270, 28)
 hotbarButton:SetPoint("TOPLEFT", 42, -400)
-hotbarButton:SetText("Drag / pick up voice hotbar macro")
+hotbarButton:SetText("Pick up voice button")
 hotbarButton:RegisterForDrag("LeftButton")
 hotbarButton:SetScript("OnDragStart", pickupHotbarMacro)
 hotbarButton:SetScript("OnClick", pickupHotbarMacro)
@@ -507,6 +508,127 @@ local function refreshSetup()
     slotButtons[def.key]:SetText(choiceText(setting(def.key)))
   end
 end
+
+setup:SetScript("OnHide", function() captureTarget = nil end)
+
+-- First-run/action-bar UI: an actual icon on the cursor, no commands needed.
+local function makeVoiceIcon(parent)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(52, 52)
+  button:SetNormalTexture(icon.mic:GetTexture())
+  button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  button:RegisterForDrag("LeftButton")
+  button:SetScript("OnDragStart", pickupHotbarMacro)
+  button:SetScript("OnClick", pickupHotbarMacro)
+  button:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("ForeverVoice")
+    GameTooltip:AddLine("Drag onto an action bar. Press once to record, again to send.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return button
+end
+
+local function makeVoicePage(parent)
+  local title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  title:SetPoint("TOPLEFT", 24, -24)
+  title:SetText("ForeverVoice")
+  local microphone = makeVoiceIcon(parent)
+  microphone:SetPoint("TOPLEFT", 28, -66)
+  local instructions = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  instructions:SetPoint("LEFT", microphone, "RIGHT", 16, 0)
+  instructions:SetWidth(290)
+  instructions:SetJustifyH("LEFT")
+  instructions:SetText("Drag this microphone to your action bar.\nPress once to record, again to send.")
+  local advanced = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  advanced:SetSize(210, 25)
+  advanced:SetPoint("TOPLEFT", 28, -140)
+  advanced:SetText("Controller & channel settings")
+  advanced:SetScript("OnClick", function()
+    if parent == ForeverVoiceWelcome then parent:Hide() end
+    refreshSetup()
+    setup:Show()
+  end)
+end
+
+local welcome = CreateFrame("Frame", "ForeverVoiceWelcome", UIParent, "BackdropTemplate")
+welcome:SetSize(450, 228)
+welcome:SetPoint("CENTER")
+welcome:SetFrameStrata("DIALOG")
+welcome:EnableMouse(true)
+welcome:SetBackdrop({
+  bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+  edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+  edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 },
+})
+welcome:Hide()
+makeVoicePage(welcome)
+local done = CreateFrame("Button", nil, welcome, "UIPanelButtonTemplate")
+done:SetSize(90, 26)
+done:SetPoint("BOTTOMRIGHT", -24, 20)
+done:SetText("Done")
+done:SetScript("OnClick", function() welcome:Hide() end)
+welcome:SetScript("OnHide", function()
+  ForeverVoiceDB.voiceButtonIntroSeen = true
+end)
+
+local options = CreateFrame("Frame", "ForeverVoiceOptions", UIParent)
+options.name = "ForeverVoice"
+options:Hide()
+makeVoicePage(options)
+if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+  local category = Settings.RegisterCanvasLayoutCategory(options, "ForeverVoice")
+  Settings.RegisterAddOnCategory(category)
+elseif InterfaceOptions_AddCategory then
+  InterfaceOptions_AddCategory(options)
+end
+
+-- Show a status dot on matching default action buttons, using the confirmed
+-- helper state (not an optimistic toggle). Never alter the action or bindings.
+local actionDots = {}
+local actionPrefixes = {"ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
+  "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button"}
+local function refreshVoiceDots()
+  if not GetActionInfo or not GetMacroInfo then return end
+  for _, prefix in ipairs(actionPrefixes) do
+    for n = 1, 12 do
+      local button = _G[prefix .. n]
+      local slot = button and (button.action or (button.GetAttribute and button:GetAttribute("action")))
+      local dot = button and actionDots[button]
+      local isVoice = false
+      if type(slot) == "number" and state ~= "idle" then
+        local kind, id = GetActionInfo(slot)
+        if kind == "macro" and id then
+          local _, _, body = GetMacroInfo(id)
+          isVoice = body == HOTBAR_BODY
+        end
+      end
+      if isVoice and not dot and not (InCombatLockdown and InCombatLockdown()) then
+        dot = button:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(10, 10)
+        dot:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
+        actionDots[button] = dot
+      end
+      if dot then
+        if isVoice then
+          if state == "recording" then dot:SetColorTexture(1, 0.12, 0.12, 1)
+          else dot:SetColorTexture(1, 0.75, 0.1, 1) end
+          dot:Show()
+        else dot:Hide() end
+      end
+    end
+  end
+end
+local elapsedDots = 0
+local dotsFrame = CreateFrame("Frame")
+dotsFrame:SetScript("OnUpdate", function(_, elapsed)
+  elapsedDots = elapsedDots + elapsed
+  if elapsedDots >= 0.25 then
+    elapsedDots = 0
+    if state ~= "idle" or next(actionDots) then refreshVoiceDots() end
+  end
+end)
 
 local controllerCapture = CreateFrame("Frame", "ForeverVoiceControllerCapture", UIParent)
 controllerCapture:EnableGamePadButton(true)
@@ -577,12 +699,11 @@ events:SetScript("OnEvent", function(_, event)
     applyVisualState()
     syncRecordingOverrides()
     C_Timer.After(1.0, function()
-      if not ForeverVoiceDB.firstRunComplete then
-        refreshSetup()
-        setup:Show()
+      if not ForeverVoiceDB.voiceButtonIntroSeen then
+        welcome:Show()
       end
     end)
-    print("|cff69ccf0ForeverVoice|r loaded. /fv setup to configure controller and channel slots.")
+    print("|cff69ccf0ForeverVoice|r loaded. Options > AddOns > ForeverVoice for the voice button.")
   elseif event == "PLAYER_REGEN_ENABLED" and overrideDeferred then
     syncRecordingOverrides()
   elseif setup:IsShown() then

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helper"))
-from fv_install import (VERSION, selected_model, update_settings, read_settings,
+from fv_install import (VERSION, selected_model, setup_hotbar_choice, update_settings, read_settings,
                         resolve_wow, detect_wow, install_addon, verify_addon)
 import fv_install
 
@@ -37,6 +37,17 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(read_settings(config)["custom"], "keep")
         self.assertEqual(read_settings(config)["input_device"], 2)
         self.assertEqual(read_settings(config)["model"], "base.en")
+
+    def test_voice_button_installer_choice_preserves_explicit_setting(self):
+        self.assertTrue(setup_hotbar_choice({}))
+        self.assertTrue(setup_hotbar_choice({"model": "medium.en"}))
+        self.assertTrue(setup_hotbar_choice({"hotbar_enabled": True}))
+        self.assertFalse(setup_hotbar_choice({"hotbar_enabled": False}))
+        path = self.root / "config.json"
+        update_settings(path, model="medium.en", input_device=3, hotbar_enabled=False, custom="keep")
+        update_settings(path, hotbar_enabled=setup_hotbar_choice(read_settings(path)))
+        self.assertEqual(read_settings(path), {"model": "medium.en", "input_device": 3,
+                                               "hotbar_enabled": False, "custom": "keep"})
 
     def test_reject_interface_only_and_normalize_parent(self):
         wrong = self.root / "wrong"
